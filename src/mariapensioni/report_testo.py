@@ -1,0 +1,97 @@
+"""Resoconto della simulazione in testo semplice e in JSON."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from datetime import date
+
+from .date_utils import formatta_data, formatta_euro, settimane_in_anni_mesi
+from .simulazione import Risultato
+
+
+def _numero(valore: float, decimali: int = 2) -> str:
+    testo = f"{valore:,.{decimali}f}"
+    return testo.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
+    c = r.caso
+    righe: list[str] = []
+    a = righe.append
+
+    a("SIMULAZIONE PENSIONE — mariaPensioni 0.1")
+    a(f"Data di elaborazione: {formatta_data(r.ipotesi.data_elaborazione)}")
+    a("")
+    a("POSIZIONE")
+    a(f"  Assistito: {c.nome} ({'uomo' if c.sesso == 'M' else 'donna'}), nato/a il {formatta_data(c.data_nascita)}")
+    a(f"  Gestione: {c.gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
+      f"    Sistema: {'contributivo' if c.contributivo_puro else 'misto (calcolo importo dalla 0.2)'}")
+    a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
+      f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")
+    if c.data_cessazione:
+        a(f"  Cessazione dell'attività ipotizzata: {formatta_data(c.data_cessazione)}")
+    else:
+        a("  Attività lavorativa ipotizzata fino alla decorrenza della pensione")
+    a("")
+    a("VERIFICA DEL DIRITTO")
+    for e in r.esiti:
+        a(f"  {e.nome} — {e.esito.upper()}")
+        a(f"    Norma: {e.norma}")
+        if not e.applicabile:
+            for n in e.note:
+                a(f"    {n}")
+            a("")
+            continue
+        a(f"    Requisiti: età {e.requisito_eta}; contributi {e.requisito_contributi}")
+        if e.fonte_requisiti:
+            a(f"    Fonte requisiti: {e.fonte_requisiti}")
+        if e.data_maturazione:
+            a(f"    Maturazione: {formatta_data(e.data_maturazione)}    Decorrenza: {formatta_data(e.decorrenza)}")
+        if e.importo_mensile is not None:
+            a(f"    Importo lordo mensile (13 mensilità): {formatta_euro(e.importo_mensile)}")
+        if e.soglia_importo is not None:
+            a(f"    Soglia di importo richiesta: {formatta_euro(e.soglia_importo)}")
+        if e.calcolo is not None:
+            k = e.calcolo
+            a(f"    Montante: {formatta_euro(k.montante)}    Età alla decorrenza: {k.eta_testo}"
+              f"    Coefficiente: {_numero(k.coefficiente, 3)}%")
+        for n in e.note:
+            a(f"    - {n}")
+        if dettaglio and e.calcolo is not None:
+            a("    Montante anno per anno:")
+            a("      Anno   Imponibile     Aliq.   Contributi   Fattore    Rivalutati")
+            for x in e.calcolo.righe:
+                a(f"      {x.anno}{'*' if x.stimato else ' '} {_numero(x.imponibile):>12} {_numero(x.aliquota):>7}"
+                  f" {_numero(x.contributi):>12} {x.fattore:9.6f} {_numero(x.rivalutati):>13}")
+            a("      (* anno con retribuzione futura ipotizzata)")
+        a("")
+    if r.verifiche:
+        a("VERIFICHE DA FARE")
+        for v in r.verifiche:
+            prefisso = "DOMANDA — " if v.domanda else ""
+            a(f"  - {prefisso}{v.titolo}: {v.testo}")
+            if v.norma:
+                a(f"    Norma: {v.norma}")
+        a("")
+    if r.avvisi:
+        a("IPOTESI E LIMITI DEL CALCOLO")
+        for v in r.avvisi:
+            a(f"  - {v}")
+        a("")
+    a("TABELLE NORMATIVE AGGIORNATE AL")
+    for nome, d in r.aggiornamenti_tabelle.items():
+        a(f"  {nome}: {formatta_data(d)}")
+    a("")
+    a(r.avvertenza)
+    return "\n".join(righe)
+
+
+def _serializza(valore):
+    if isinstance(valore, date):
+        return valore.isoformat()
+    raise TypeError(f"Tipo non serializzabile: {type(valore)}")
+
+
+def resoconto_json(r: Risultato) -> str:
+    return json.dumps(asdict(r), default=_serializza, ensure_ascii=False, indent=2)

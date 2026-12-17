@@ -1,0 +1,327 @@
+﻿"""Verifica del diritto: quando si maturano i requisiti, quando decorre la pensione, con quale importo.
+
+Come ragiona questo file, in breve:
+
+1. Per ogni prestazione (vecchiaia, anticipata, ...) le tabelle in `dati/requisiti.toml`
+   danno i requisiti per periodo: ad esempio la vecchiaia chiede 67 anni nel 2026,
+   67 anni e 1 mese nel 2027, 67 anni e 3 mesi dal 2028.
+2. Si cerca la prima data in cui l'assistito ha sia l'età sia i contributi richiesti
+   dal periodo in vigore a quella data (data di MATURAZIONE).
+3. Si aggiunge l'eventuale finestra (es. 3 mesi per l'anticipata) e si passa al primo
+   giorno del mese successivo: è la DECORRENZA.
+4. Se il calcolo è contributivo si calcola l'importo alla decorrenza. Alcune prestazioni
+   chiedono un importo minimo (es. 3 volte l'assegno sociale): se non c'è, si prova
+   mese per mese più avanti, finché l'importo basta.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+from .avvisi import Avvisi
+from .contributivo import CalcoloContributivo, calcola_contributivo
+from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
+from .modelli import Caso, Ipotesi
+from .normativa import Normativa, Periodo, Prestazione
+
+GIORNI_ANNO = 365.25
+# Se l'importo minimo non si raggiunge entro 10 anni dalla prima maturazione, ci si ferma.
+MESI_RICERCA_SOGLIA = 120
+
+
+@dataclass
+class EsitoPrestazione:
+    """Risultato per una prestazione: è ciò che finisce nel resoconto."""
+
+    codice: str
+    nome: str
+    norma: str
+    applicabile: bool
+    esito: str  # "maturabile", "già maturato", "non maturabile", "non applicabile"
+    requisito_eta: str | None = None
+    requisito_contributi: str | None = None
+    fonte_requisiti: str | None = None
+    data_maturazione: date | None = None
+    decorrenza: date | None = None
+    importo_mensile: float | None = None  # lordo, per 13 mensilità
+    soglia_importo: float | None = None  # importo minimo richiesto, se previsto
+    calcolo: CalcoloContributivo | None = None
+    note: list[str] = field(default_factory=list)
+
+
+# =========================================================================================
+# CONTRIBUTI
+# =========================================================================================
+
+
+def settimane_utili(caso: Caso, criterio: str) -> float:
+    """Settimane alla data dell'estratto, contate come chiede la prestazione.
+
+    - "totali": tutte le settimane (vecchiaia);
+    - "effettivi": senza alcuna figurativa (prestazioni contributive);
+    - "esclusa_disoccupazione": senza NASpI/disoccupazione (anticipata ordinaria);
+    - "esclusa_disoccupazione_malattia": senza NASpI e malattia (i 35 anni dell'anticipata).
+    """
+    if criterio == "totali":
+        return caso.settimane_totali
+    if criterio == "effettivi":
+        return caso.settimane_totali - caso.settimane_figurative
+    if criterio == "esclusa_disoccupazione":
+        return caso.settimane_totali - caso.settimane_figurative_disoccupazione
+    if criterio == "esclusa_disoccupazione_malattia":
+        return (
+            caso.settimane_totali
+            - caso.settimane_figurative_disoccupazione
+            - caso.settimane_figurative_malattia
+        )
+    raise ValueError(f"Criterio di contribuzione sconosciuto: {criterio}")
+
+
+def settimane_alla_data(caso: Caso, settimane_iniziali: float, d: date) -> float:
+    """Settimane alla data d, se l'assistito continua a lavorare dopo l'estratto.
+
+    Esempio: 1.000 settimane al 30/11/2026, 52 l'anno: al 30/11/2027 sono circa 1.052.
+    Dopo la data di cessazione non se ne aggiungono più.
+    """
+    fine = d if caso.data_cessazione is None else min(d, caso.data_cessazione)
+    giorni_lavorati = max(0, (fine - caso.data_riferimento).days)
+    return settimane_iniziali + giorni_lavorati / GIORNI_ANNO * caso.settimane_annue_future
+
+
+def data_raggiungimento(caso: Caso, settimane_iniziali: float, richieste: float) -> date | None:
+    """Data in cui si arriva alle settimane richieste, continuando a lavorare.
+
+    Restituisce la data dell'estratto se le settimane ci sono già,
+    None se non si arriva prima della cessazione.
+    """
+    if settimane_iniziali >= richieste:
+        return caso.data_riferimento
+    if caso.settimane_annue_future <= 0:
+        return None
+    mancanti = richieste - settimane_iniziali
+    giorni = math.ceil(mancanti / caso.settimane_annue_future * GIORNI_ANNO)
+    d = caso.data_riferimento + timedelta(days=giorni)
+    if caso.data_cessazione is not None and d > caso.data_cessazione:
+        return None
+    return d
+
+
+# =========================================================================================
+# MATURAZIONE E DECORRENZA
+# =========================================================================================
+
+
+def maturazione_con_periodo(caso: Caso, prestazione: Prestazione, periodo: Periodo) -> date | None:
+    """Data in cui si avrebbero età e contributi richiesti da UN periodo di requisiti.
+
+    È la più lontana tra: data in cui si compie l'età, data in cui si raggiungono i contributi
+    (e, per l'anticipata, data in cui si raggiungono i 35 anni senza malattia e NASpI).
+    """
+    date_requisiti = []
+
+    if periodo.eta is not None:
+        eta_mesi = periodo.eta[caso.sesso].in_mesi
+        date_requisiti.append(aggiungi_mesi(caso.data_nascita, eta_mesi))
+
+    iniziali = settimane_utili(caso, prestazione.contributi_considerati)
+    richieste = periodo.contributi[caso.sesso].in_settimane
+    data_contributi = data_raggiungimento(caso, iniziali, richieste)
+    if data_contributi is None:
+        return None
+    date_requisiti.append(data_contributi)
+
+    if prestazione.contributi_effettivi_minimi is not None:
+        iniziali_35 = settimane_utili(caso, "esclusa_disoccupazione_malattia")
+        richieste_35 = prestazione.contributi_effettivi_minimi.in_settimane
+        data_35 = data_raggiungimento(caso, iniziali_35, richieste_35)
+        if data_35 is None:
+            return None
+        date_requisiti.append(data_35)
+
+    return max(date_requisiti)
+
+
+def maturazione(caso: Caso, prestazione: Prestazione) -> tuple[date | None, Periodo]:
+    """Prima data in cui si hanno i requisiti IN VIGORE A QUELLA DATA.
+
+    Esempio con la vecchiaia, nata il 15/01/1960: con le regole 2026 (67 anni) maturerebbe il
+    15/01/2027, ma nel 2027 servono 67 anni e 1 mese, quindi matura il 15/02/2027.
+    Per questo si provano i periodi in ordine e si accetta il primo in cui la data cade
+    dentro il periodo stesso.
+    """
+    periodi = prestazione.periodi
+    for i, periodo in enumerate(periodi):
+        d = maturazione_con_periodo(caso, prestazione, periodo)
+        if d is None:
+            return None, periodo  # contributi mai raggiunti: i periodi dopo chiedono di più
+        inizio_periodo_dopo = periodi[i + 1].dal if i + 1 < len(periodi) else None
+        if inizio_periodo_dopo is None or d < inizio_periodo_dopo:
+            return d, periodo
+    return None, periodi[-1]
+
+
+def periodo_alla_data(prestazione: Prestazione, d: date) -> Periodo:
+    """Periodo di requisiti in vigore alla data d."""
+    in_vigore = [p for p in prestazione.periodi if p.dal <= d]
+    return in_vigore[-1] if in_vigore else prestazione.periodi[0]
+
+
+def ha_i_requisiti(caso: Caso, prestazione: Prestazione, periodo: Periodo, d: date) -> bool:
+    """True se alla data d l'assistito ha età e contributi del periodo."""
+    if periodo.eta is not None:
+        compie_eta = aggiungi_mesi(caso.data_nascita, periodo.eta[caso.sesso].in_mesi)
+        if compie_eta > d:
+            return False
+    iniziali = settimane_utili(caso, prestazione.contributi_considerati)
+    return settimane_alla_data(caso, iniziali, d) >= periodo.contributi[caso.sesso].in_settimane
+
+
+def decorrenza(prestazione: Prestazione, data_maturazione: date) -> date:
+    """Primo giorno del mese successivo alla maturazione, dopo l'eventuale finestra.
+
+    Esempio con finestra di 3 mesi: maturazione 30/04/2027, finestra fino al 30/07/2027,
+    decorrenza 01/08/2027. Senza finestra: maturazione 20/07/2029, decorrenza 01/08/2029.
+    """
+    fine_finestra = aggiungi_mesi(data_maturazione, prestazione.finestra_mesi)
+    return primo_del_mese_successivo(fine_finestra)
+
+
+# =========================================================================================
+# IMPORTO MINIMO
+# =========================================================================================
+
+
+def moltiplicatore_soglia(caso: Caso, periodo: Periodo) -> float | None:
+    """Quante volte l'assegno sociale deve valere la pensione (None = nessun minimo).
+
+    Anticipata contributiva: 3 volte, 2,8 per le madri con un figlio, 2,6 con due o più.
+    Vecchiaia con primo contributo dopo il 1995: almeno 1 volta.
+    """
+    figli = caso.numero_figli or 0
+    if periodo.soglia_assegno_sociale is not None:
+        if caso.sesso == "F" and figli >= 2 and periodo.soglia_madri_2_figli is not None:
+            return periodo.soglia_madri_2_figli
+        if caso.sesso == "F" and figli == 1 and periodo.soglia_madri_1_figlio is not None:
+            return periodo.soglia_madri_1_figlio
+        return periodo.soglia_assegno_sociale
+    if periodo.soglia_assegno_sociale_contributivi_puri is not None and caso.contributivo_puro:
+        return periodo.soglia_assegno_sociale_contributivi_puri
+    return None
+
+
+# =========================================================================================
+# VERIFICA DI UNA PRESTAZIONE
+# =========================================================================================
+
+
+def verifica_prestazione(
+    caso: Caso, prestazione: Prestazione, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi
+) -> EsitoPrestazione:
+    esito = EsitoPrestazione(
+        codice=prestazione.codice,
+        nome=prestazione.nome,
+        norma=prestazione.norma,
+        applicabile=True,
+        esito="",
+        note=list(prestazione.note),
+    )
+
+    # Le prestazioni "contributive" sono solo per chi ha iniziato a versare dopo il 1995.
+    if prestazione.solo_contributivi_puri and not caso.contributivo_puro:
+        esito.applicabile = False
+        esito.esito = "non applicabile"
+        esito.note = ["Riservata a chi ha il primo contributo dopo il 31/12/1995 (salvo opzione o computo)."]
+        return esito
+
+    # --- 1. Data di maturazione ---------------------------------------------------------
+    data_mat, periodo = maturazione(caso, prestazione)
+    if data_mat is None:
+        esito.esito = "non maturabile"
+        esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
+        esito.requisito_contributi = str(periodo.contributi[caso.sesso])
+        esito.fonte_requisiti = periodo.fonte
+        if caso.data_cessazione is not None:
+            esito.note.append(
+                f"Contributi insufficienti alla cessazione del {formatta_data(caso.data_cessazione)}."
+            )
+        else:
+            esito.note.append("Contributi insufficienti con le ipotesi indicate.")
+        return esito
+    gia_maturato = data_mat <= caso.data_riferimento
+
+    # --- 2. Decorrenza ------------------------------------------------------------------
+    data_dec = decorrenza(prestazione, data_mat)
+    # Se i requisiti ci sono già, la pensione non può decorrere prima della domanda.
+    prima_decorrenza_possibile = primo_del_mese_successivo(ipotesi.data_elaborazione)
+    if data_dec < prima_decorrenza_possibile:
+        data_dec = prima_decorrenza_possibile
+        esito.note.append("Requisiti già maturati: decorrenza dal mese successivo alla domanda.")
+
+    # --- 3. Importo (solo calcolo contributivo, per ora) ----------------------------------
+    # Gli avvisi di ogni tentativo si tengono da parte: nel resoconto va solo quello finale.
+    avvisi_calcolo = Avvisi()
+    calcolo = None
+    if caso.contributivo_puro:
+        calcolo = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
+
+    # --- 4. Importo minimo: se non basta, si sposta la maturazione mese per mese ----------
+    moltiplicatore = moltiplicatore_soglia(caso, periodo)
+    if moltiplicatore is not None and calcolo is not None:
+        if moltiplicatore == 1:
+            esito.note.append("Importo minimo richiesto: pari all'assegno sociale.")
+        else:
+            volte = f"{moltiplicatore:g}".replace(".", ",")
+            esito.note.append(f"Importo minimo richiesto: {volte} volte l'assegno sociale.")
+        soglia = moltiplicatore * normativa.assegno_sociale(data_dec.year, avvisi_calcolo)
+        importo_iniziale, soglia_iniziale, data_iniziale = calcolo.importo_mensile, soglia, data_mat
+        mesi = 0
+        while calcolo.importo_mensile < soglia and mesi < MESI_RICERCA_SOGLIA:
+            mesi += 1
+            data_prova = aggiungi_mesi(data_iniziale, mesi)
+            periodo_prova = periodo_alla_data(prestazione, data_prova)
+            if not ha_i_requisiti(caso, prestazione, periodo_prova, data_prova):
+                continue
+            avvisi_calcolo = Avvisi()
+            data_mat, periodo = data_prova, periodo_prova
+            data_dec = decorrenza(prestazione, data_mat)
+            calcolo = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
+            soglia = (moltiplicatore_soglia(caso, periodo) or moltiplicatore) * normativa.assegno_sociale(
+                data_dec.year, avvisi_calcolo
+            )
+        esito.soglia_importo = soglia
+
+        if calcolo.importo_mensile < soglia:
+            avvisi.unisci(avvisi_calcolo)
+            esito.esito = "non maturabile"
+            esito.note.append(
+                f"Importo stimato ({formatta_euro(calcolo.importo_mensile)}) inferiore alla soglia "
+                f"di {formatta_euro(soglia)} anche nei dieci anni successivi."
+            )
+            return esito
+        if mesi > 0:
+            gia_maturato = False
+            esito.note.append(
+                f"Alla prima maturazione ({formatta_data(data_iniziale)}) l'importo di "
+                f"{formatta_euro(importo_iniziale)} era inferiore alla soglia di "
+                f"{formatta_euro(soglia_iniziale)}: la maturazione slitta."
+            )
+    avvisi.unisci(avvisi_calcolo)
+
+    if data_mat > normativa.requisiti_definiti_fino_al:
+        avvisi.aggiungi(
+            f"Requisiti successivi al {formatta_data(normativa.requisiti_definiti_fino_al)} non ancora stabiliti: "
+            "applicati gli ultimi disponibili; i futuri adeguamenti alla speranza di vita possono spostare le date."
+        )
+
+    # --- 5. Risultato -------------------------------------------------------------------
+    esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
+    esito.requisito_contributi = str(periodo.contributi[caso.sesso])
+    esito.fonte_requisiti = periodo.fonte
+    esito.esito = "già maturato" if gia_maturato else "maturabile"
+    esito.data_maturazione = data_mat
+    esito.decorrenza = data_dec
+    esito.calcolo = calcolo
+    esito.importo_mensile = calcolo.importo_mensile if calcolo else None
+    return esito

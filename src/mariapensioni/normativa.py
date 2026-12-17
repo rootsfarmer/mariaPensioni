@@ -1,0 +1,228 @@
+"""Lettura delle tabelle normative (cartella `dati`).
+
+I valori normativi stanno in file TOML separati dal codice, ognuno con la sua
+fonte, così chi conosce la materia può aggiornarli senza toccare il programma.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from dataclasses import dataclass
+from datetime import date
+from importlib import resources
+from pathlib import Path
+
+from .avvisi import Avvisi
+
+_DURATA_RE = re.compile(r"^\s*(?:(\d+)\s*a)?\s*(?:(\d+)\s*m)?\s*$")
+
+
+@dataclass(frozen=True)
+class Durata:
+    anni: int = 0
+    mesi: int = 0
+
+    @classmethod
+    def da_testo(cls, testo: str) -> "Durata":
+        m = _DURATA_RE.match(testo)
+        if not m or not (m.group(1) or m.group(2)):
+            raise ValueError(f"Durata non valida: {testo!r} (formato atteso, ad esempio, '42a10m')")
+        anni, mesi = int(m.group(1) or 0), int(m.group(2) or 0)
+        return cls(anni + mesi // 12, mesi % 12)
+
+    @property
+    def in_mesi(self) -> int:
+        return self.anni * 12 + self.mesi
+
+    @property
+    def in_settimane(self) -> int:
+        """Conversione INPS: 52 settimane l'anno, mesi arrotondati per difetto (42a10m = 2.227)."""
+        return self.anni * 52 + (self.mesi * 52) // 12
+
+    def __str__(self) -> str:
+        parti = []
+        if self.anni:
+            parti.append(f"{self.anni} ann{'o' if self.anni == 1 else 'i'}")
+        if self.mesi:
+            parti.append(f"{self.mesi} mes{'e' if self.mesi == 1 else 'i'}")
+        return " e ".join(parti) or "0 mesi"
+
+
+def _durate_per_sesso(valore) -> dict[str, Durata] | None:
+    if valore is None:
+        return None
+    if isinstance(valore, str):
+        d = Durata.da_testo(valore)
+        return {"M": d, "F": d}
+    return {"M": Durata.da_testo(valore["M"]), "F": Durata.da_testo(valore["F"])}
+
+
+@dataclass(frozen=True)
+class Periodo:
+    dal: date
+    fonte: str
+    eta: dict[str, Durata] | None
+    contributi: dict[str, Durata]
+    soglia_assegno_sociale: float | None = None
+    soglia_assegno_sociale_contributivi_puri: float | None = None
+    soglia_madri_1_figlio: float | None = None
+    soglia_madri_2_figli: float | None = None
+
+
+@dataclass(frozen=True)
+class Prestazione:
+    codice: str
+    nome: str
+    norma: str
+    finestra_mesi: int
+    contributi_considerati: str
+    solo_contributivi_puri: bool
+    contributi_effettivi_minimi: Durata | None
+    note: tuple[str, ...]
+    periodi: tuple[Periodo, ...]
+
+
+class Normativa:
+    """Accesso alle tabelle normative."""
+
+    def __init__(self, cartella: Path | None = None):
+        if cartella is None:
+            base = resources.files("mariapensioni") / "dati"
+            leggi = lambda nome: tomllib.loads(base.joinpath(nome).read_text(encoding="utf-8"))  # noqa: E731
+        else:
+            leggi = lambda nome: tomllib.loads((Path(cartella) / nome).read_text(encoding="utf-8"))  # noqa: E731
+
+        req = leggi("requisiti.toml")
+        self.requisiti_definiti_fino_al: date = req["requisiti_definiti_fino_al"]
+        self.prestazioni: dict[str, Prestazione] = {
+            codice: self._leggi_prestazione(codice, dati) for codice, dati in req["prestazioni"].items()
+        }
+
+        coeff = leggi("coefficienti_trasformazione.toml")
+        self._bienni = sorted(
+            (
+                (b["dal"], b["al"], b["fonte"], {int(k): float(v) for k, v in b["coefficienti"].items()})
+                for b in coeff["bienni"]
+            ),
+            key=lambda b: b[0],
+        )
+
+        cap = leggi("capitalizzazione.toml")
+        self._tassi = {int(k): float(v) for k, v in cap["tassi"].items()}
+        self._tassi_da_verificare = set(cap.get("da_verificare", []))
+
+        imp = leggi("importi.toml")
+        self._assegno_sociale = {int(k): v for k, v in imp["assegno_sociale"].items()}
+        self._trattamento_minimo = {int(k): v for k, v in imp["trattamento_minimo"].items()}
+
+        aliq = leggi("aliquote.toml")
+        self._aliquote = {
+            nome: sorted(g["periodi"], key=lambda p: p["dal"]) for nome, g in aliq["gestioni"].items()
+        }
+
+        self.aggiornamenti = {
+            "requisiti": req["aggiornato"],
+            "coefficienti di trasformazione": coeff["aggiornato"],
+            "tassi di capitalizzazione": cap["aggiornato"],
+            "importi": imp["aggiornato"],
+            "aliquote": aliq["aggiornato"],
+        }
+
+    @staticmethod
+    def _leggi_prestazione(codice: str, dati: dict) -> Prestazione:
+        periodi = []
+        for p in dati["periodi"]:
+            periodi.append(
+                Periodo(
+                    dal=p["dal"],
+                    fonte=p["fonte"],
+                    eta=_durate_per_sesso(p.get("eta")),
+                    contributi=_durate_per_sesso(p["contributi"]),
+                    soglia_assegno_sociale=p.get("soglia_assegno_sociale"),
+                    soglia_assegno_sociale_contributivi_puri=p.get("soglia_assegno_sociale_contributivi_puri"),
+                    soglia_madri_1_figlio=p.get("soglia_madri_1_figlio"),
+                    soglia_madri_2_figli=p.get("soglia_madri_2_figli"),
+                )
+            )
+        minimi = dati.get("contributi_effettivi_minimi")
+        return Prestazione(
+            codice=codice,
+            nome=dati["nome"],
+            norma=dati["norma"],
+            finestra_mesi=dati.get("finestra_mesi", 0),
+            contributi_considerati=dati.get("contributi_considerati", "totali"),
+            solo_contributivi_puri=dati.get("solo_contributivi_puri", False),
+            contributi_effettivi_minimi=Durata.da_testo(minimi) if minimi else None,
+            note=tuple(dati.get("note", [])),
+            periodi=tuple(sorted(periodi, key=lambda p: p.dal)),
+        )
+
+    # --- coefficienti di trasformazione -------------------------------------------------
+
+    def coefficiente_trasformazione(self, eta_mesi: int, anno_decorrenza: int, avvisi: Avvisi) -> float:
+        """Coefficiente (in %) per l'età in mesi alla decorrenza, interpolato per mesi."""
+        biennio = None
+        for b in self._bienni:
+            if b[0] <= anno_decorrenza <= b[1]:
+                biennio = b
+        if biennio is None:
+            if anno_decorrenza > self._bienni[-1][1]:
+                biennio = self._bienni[-1]
+                stato = "non ancora pubblicati"
+            else:
+                biennio = self._bienni[0]
+                stato = "non presenti nelle tabelle"
+            avvisi.aggiungi_anno(
+                f"coefficienti_{stato}", anno_decorrenza,
+                f"Coefficienti di trasformazione per le decorrenze del {{anni}} {stato}: "
+                f"usati quelli del biennio {biennio[0]}-{biennio[1]}.",
+                f"Coefficienti di trasformazione per le decorrenze degli anni {{anni}} {stato}: "
+                f"usati quelli del biennio {biennio[0]}-{biennio[1]}.",
+            )
+        coefficienti = biennio[3]
+        eta_min, eta_max = min(coefficienti), max(coefficienti)
+        anni, mesi = divmod(eta_mesi, 12)
+        if anni < eta_min:
+            return coefficienti[eta_min]
+        if anni >= eta_max:
+            return coefficienti[eta_max]
+        basso, alto = coefficienti[anni], coefficienti[anni + 1]
+        return basso + (alto - basso) * mesi / 12
+
+    # --- capitalizzazione ----------------------------------------------------------------
+
+    def tasso_capitalizzazione(self, anno: int) -> float | None:
+        return self._tassi.get(anno)
+
+    def tasso_da_verificare(self, anno: int) -> bool:
+        return anno in self._tassi_da_verificare
+
+    # --- importi -------------------------------------------------------------------------
+
+    def _importo_anno(self, tabella: dict, nome: str, anno: int, avvisi: Avvisi) -> float:
+        if anno in tabella:
+            return float(tabella[anno]["mensile"])
+        disponibile = max(a for a in tabella if a <= anno) if any(a <= anno for a in tabella) else min(tabella)
+        avvisi.aggiungi_anno(
+            f"importo_{nome}_{disponibile}", anno,
+            f"Importo {nome} per il {{anni}} non ancora disponibile: usato quello del {disponibile}.",
+            f"Importo {nome} per gli anni {{anni}} non ancora disponibile: usato quello del {disponibile}.",
+        )
+        return float(tabella[disponibile]["mensile"])
+
+    def assegno_sociale(self, anno: int, avvisi: Avvisi) -> float:
+        return self._importo_anno(self._assegno_sociale, "dell'assegno sociale", anno, avvisi)
+
+    def trattamento_minimo(self, anno: int, avvisi: Avvisi) -> float:
+        return self._importo_anno(self._trattamento_minimo, "del trattamento minimo", anno, avvisi)
+
+    # --- aliquote ------------------------------------------------------------------------
+
+    def aliquota_computo(self, gestione: str, anno: int) -> float:
+        if gestione not in self._aliquote:
+            raise ValueError(f"Gestione non ancora supportata: {gestione}")
+        validi = [p for p in self._aliquote[gestione] if p["dal"] <= anno]
+        if not validi:
+            raise ValueError(f"Nessuna aliquota {gestione} per l'anno {anno}")
+        return float(validi[-1]["aliquota"])

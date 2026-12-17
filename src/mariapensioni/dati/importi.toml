@@ -1,0 +1,13 @@
+# Importi annuali di riferimento (euro mensili, per 13 mensilità).
+# Aggiornare a gennaio (decreto di perequazione, circolare INPS sul rinnovo delle pensioni).
+# Per gli anni non presenti il programma usa l'ultimo anno disponibile e lo segnala.
+
+aggiornato = 2026-11-06
+
+[assegno_sociale]
+2025 = { mensile = 538.69, fonte = "perequazione definitiva 2025 (+0,80%)" }
+2026 = { mensile = 546.24, fonte = "DM 19/11/2025, perequazione provvisoria 2026 (+1,40%)" }
+
+[trattamento_minimo]
+2025 = { mensile = 603.40, fonte = "perequazione definitiva 2025 (+0,80%)" }
+2026 = { mensile = 611.85, fonte = "DM 19/11/2025, perequazione provvisoria 2026 (+1,40%)" }

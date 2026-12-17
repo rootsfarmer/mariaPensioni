@@ -1,0 +1,37 @@
+# Scheda per il catalogo del software libero di Developers Italia (https://developers.italia.it).
+publiccodeYmlVersion: "0.4"
+name: mariaPensioni
+url: "https://github.com/rootsfarmer/mariaPensioni"
+softwareVersion: "0.1.0"
+releaseDate: "2026-12-17"
+platforms:
+  - windows
+  - linux
+categories:
+  - financial-reporting
+developmentStatus: development
+softwareType: "standalone/desktop"
+description:
+  it:
+    shortDescription: "Verifica del diritto e simulazione della pensione INPS"
+    longDescription: >
+      mariaPensioni verifica il diritto alle principali pensioni INPS (vecchiaia,
+      anticipata, prestazioni contributive), calcola data di maturazione, finestra e
+      decorrenza e stima l'importo con il sistema contributivo. Le norme sono in tabelle
+      separate dal codice, ognuna con la sua fonte, così da poterle aggiornare e controllare
+      facilmente. Elenca le verifiche da fare e le domande da porre all'assistito.
+      È pensato per patronati, CAF, consulenti e cittadini.
+    features:
+      - "Verifica del diritto a pensione con i requisiti per anno"
+      - "Calcolo del montante e dell'importo contributivo"
+      - "Elenco delle verifiche e delle domande da porre all'assistito"
+legal:
+  license: EUPL-1.2
+maintenance:
+  type: "community"
+  contacts:
+    - name: "Riccardo Centonze"
+localisation:
+  localisationReady: false
+  availableLanguages:
+    - it

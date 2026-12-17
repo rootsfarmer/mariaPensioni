@@ -1,0 +1,27 @@
+"""Prove della riga di comando sui casi della cartella esempi."""
+
+import json
+from pathlib import Path
+
+from mariapensioni.cli import main
+
+ESEMPI = Path(__file__).parent.parent / "esempi"
+
+
+def test_esempio_contributivo(capsys):
+    codice = main(["calcola", str(ESEMPI / "contributivo_puro.toml"), "--data-elaborazione", "2026-12-17"])
+    uscita = capsys.readouterr().out
+    assert codice == 0
+    assert "VERIFICA DEL DIRITTO" in uscita
+    assert "Pensione di vecchiaia" in uscita
+
+
+def test_esempio_misto_in_json(capsys):
+    codice = main(["calcola", str(ESEMPI / "sistema_misto.toml"), "--json", "--data-elaborazione", "2026-12-17"])
+    dati = json.loads(capsys.readouterr().out)
+    assert codice == 0
+    assert dati["esiti"][0]["codice"] == "vecchiaia"
+
+
+def test_file_inesistente(capsys):
+    assert main(["calcola", "non_esiste.toml"]) == 2

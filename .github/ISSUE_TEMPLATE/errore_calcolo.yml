@@ -1,0 +1,37 @@
+name: Errore di calcolo
+description: Un requisito, una data o un importo non corrisponde alla norma o al calcolo INPS.
+labels: ["errore di calcolo"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Non inserire dati reali di assistiti** (nomi, codici fiscali, estratti conto). Usare dati inventati che riproducono il problema."
+  - type: textarea
+    id: caso
+    attributes:
+      label: Caso
+      description: Il file TOML del caso (anonimo) o i dati essenziali.
+      render: toml
+    validations:
+      required: true
+  - type: textarea
+    id: ottenuto
+    attributes:
+      label: Risultato del programma
+    validations:
+      required: true
+  - type: textarea
+    id: atteso
+    attributes:
+      label: Risultato atteso e come è stato calcolato
+    validations:
+      required: true
+  - type: input
+    id: norma
+    attributes:
+      label: Norma, circolare o messaggio INPS di riferimento
+    validations:
+      required: true
+  - type: input
+    id: versione
+    attributes:
+      label: Versione del programma (mariapensioni --version)

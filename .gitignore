@@ -1,0 +1,14 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Mai nel repository: documenti e casi reali di assistiti
+casi_privati/
+*.pdf
+*.eml
+*.xml

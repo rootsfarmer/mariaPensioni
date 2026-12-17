@@ -1,0 +1,14 @@
+name: Proposta di nuova funzione
+description: Una prestazione, una gestione o una funzione che manca.
+labels: ["proposta"]
+body:
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Cosa serve e a chi
+    validations:
+      required: true
+  - type: input
+    id: norma
+    attributes:
+      label: Norme di riferimento

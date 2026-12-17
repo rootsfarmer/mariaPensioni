@@ -1,0 +1,28 @@
+name: Tabella da aggiornare
+description: È uscito un nuovo valore (coefficienti, tassi, requisiti, importi).
+labels: ["tabelle normative", "good first issue"]
+body:
+  - type: dropdown
+    id: tabella
+    attributes:
+      label: Tabella
+      options:
+        - requisiti
+        - coefficienti di trasformazione
+        - tassi di capitalizzazione
+        - importi (assegno sociale, trattamento minimo)
+        - aliquote
+    validations:
+      required: true
+  - type: textarea
+    id: valori
+    attributes:
+      label: Nuovi valori
+    validations:
+      required: true
+  - type: input
+    id: fonte
+    attributes:
+      label: Fonte ufficiale (con link se possibile)
+    validations:
+      required: true

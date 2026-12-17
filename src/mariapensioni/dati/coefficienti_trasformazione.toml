@@ -1,0 +1,20 @@
+# Coefficienti di trasformazione del montante contributivo (valori percentuali).
+#
+# Si applica la tabella del biennio in cui cade la decorrenza della pensione.
+# Tra un'età e la successiva il coefficiente si interpola per mesi.
+# Sotto i 57 anni si usa il coefficiente dei 57, oltre i 71 quello dei 71.
+# Aggiornare ogni due anni (decreto di ottobre-novembre degli anni pari).
+
+aggiornato = 2026-11-06
+
+[[bienni]]
+dal = 2025
+al = 2026
+fonte = "DM 20/11/2024"
+coefficienti = { 57 = 4.204, 58 = 4.308, 59 = 4.419, 60 = 4.538, 61 = 4.664, 62 = 4.795, 63 = 4.936, 64 = 5.088, 65 = 5.250, 66 = 5.423, 67 = 5.608, 68 = 5.808, 69 = 6.024, 70 = 6.258, 71 = 6.510 }
+
+[[bienni]]
+dal = 2027
+al = 2028
+fonte = "decreto del 16/10/2026"
+coefficienti = { 57 = 4.153, 58 = 4.254, 59 = 4.361, 60 = 4.475, 61 = 4.596, 62 = 4.725, 63 = 4.863, 64 = 5.009, 65 = 5.166, 66 = 5.334, 67 = 5.514, 68 = 5.707, 69 = 5.914, 70 = 6.139, 71 = 6.382 }

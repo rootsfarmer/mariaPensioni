@@ -1,0 +1,11 @@
+# Aliquote di computo per il calcolo del montante contributivo (valori percentuali).
+# Ogni gestione ha una serie di periodi: vale l'ultimo con "dal" <= anno.
+# Le altre gestioni (artigiani, commercianti, Gestione Separata) arriveranno nella versione 0.3.
+
+aggiornato = 2026-11-06
+
+[gestioni.FPLD]
+nome = "Fondo pensioni lavoratori dipendenti"
+periodi = [
+    { dal = 1996, aliquota = 33.0, fonte = "art. 2, c. 1, L. 335/1995" },
+]

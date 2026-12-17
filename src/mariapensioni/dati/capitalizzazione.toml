@@ -1,0 +1,46 @@
+# Tassi annui di capitalizzazione del montante contributivo (art. 1, c. 9, L. 335/1995).
+#
+# La chiave è l'anno al cui 31/12 è maturato il montante: il fattore che rivaluta
+# i contributi dell'anno t per una pensione con decorrenza nell'anno D è il
+# prodotto dei tassi degli anni da t a D-2.
+# Per gli anni non ancora pubblicati il programma usa un tasso ipotetico
+# (opzione --tasso-futuro) e lo segnala.
+# Aggiornare a ottobre (nota Istat) e con il messaggio INPS di febbraio-marzo.
+
+aggiornato = 2026-11-06
+fonte = "Istat; INPS msg. 707 del 27/02/2026 (pensioni con decorrenza 2026)"
+
+# Valori da ricontrollare su fonte ufficiale.
+da_verificare = [2025]
+
+[tassi]
+1996 = 1.055871
+1997 = 1.053597
+1998 = 1.056503
+1999 = 1.051781
+2000 = 1.047781
+2001 = 1.043698
+2002 = 1.041614
+2003 = 1.039272
+2004 = 1.040506
+2005 = 1.035386
+2006 = 1.033937
+2007 = 1.034625
+2008 = 1.033201
+2009 = 1.017935
+2010 = 1.016165
+2011 = 1.011344
+2012 = 1.001643
+2013 = 1.000000
+2014 = 1.005058
+2015 = 1.004684
+2016 = 1.005205
+2017 = 1.013478
+2018 = 1.018254
+2019 = 1.019199
+2020 = 1.000000
+2021 = 1.009756
+2022 = 1.023082
+2023 = 1.036622
+2024 = 1.040445  # pensioni con decorrenza 2026 (INPS msg. 707/2026)
+2025 = 1.063359  # pensioni con decorrenza 2027 (nota Istat 16/10/2026)

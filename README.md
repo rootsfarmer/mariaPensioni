@@ -1,0 +1,63 @@
+# mariaPensioni
+
+Programma libero e gratuito per la **verifica del diritto a pensione** e la **simulazione dell'importo**
+(gestioni INPS), per Windows e Linux. Pensato per patronati, CAF, consulenti e cittadini.
+
+> Le simulazioni sono indicative. Requisiti e importi definitivi sono stabiliti dall'INPS.
+
+## Cosa fa (versione 0.1)
+
+- Verifica il diritto per vecchiaia, vecchiaia contributiva (71 anni), anticipata ordinaria e
+  anticipata contributiva (64 anni), con i requisiti 2026, 2027 e 2028.
+- Calcola data di maturazione, finestra e decorrenza.
+- Calcola l'importo per chi ha il primo contributo dopo il 1995 (sistema contributivo),
+  con il montante anno per anno.
+- Elenca le **verifiche da fare** e le domande da porre all'assistito (figli e maternità,
+  servizio militare, altre gestioni, convenienza del sistema di calcolo).
+- Mostra sempre le ipotesi usate e la data di aggiornamento delle tabelle normative.
+
+Le prossime versioni: [docs/PIANO.md](docs/PIANO.md).
+
+## Installazione
+
+Serve Python 3.11 o successivo.
+
+```
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate       # Linux
+pip install -e .
+```
+
+## Uso
+
+```
+mariapensioni calcola esempi/contributivo_puro.toml
+mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante anno per anno
+mariapensioni calcola esempi/sistema_misto.toml --json            # risultato in JSON
+```
+
+Il caso si descrive in un file di testo: vedi i modelli commentati nella cartella [esempi](esempi).
+
+## Come è fatto
+
+| Cartella | Contenuto |
+|---|---|
+| `src/mariapensioni/dati/` | Tabelle normative (requisiti, coefficienti, tassi, importi), ognuna con la sua fonte |
+| `src/mariapensioni/` | Motore di calcolo, commentato in italiano |
+| `tests/` | Casi di prova calcolati a mano |
+| `esempi/` | Casi di esempio con dati inventati |
+
+Le norme non sono scritte nel codice ma nelle tabelle: per aggiornare un requisito o un coefficiente
+basta modificare un file di testo e indicare la fonte.
+
+## Contribuire
+
+Segnalazioni e proposte sono benvenute: leggere [CONTRIBUTING.md](CONTRIBUTING.md).
+Ogni modifica viene verificata e approvata dal responsabile del progetto prima di entrare.
+
+## Autori e licenza
+
+Ideazione e direzione: Riccardo Centonze (vedi [AUTORI.md](AUTORI.md)).
+Il programma porta il nome di Maria Linciano, a cui è dedicato.
+Licenza: [EUPL-1.2](https://interoperable-europe.ec.europa.eu/collection/eupl/eupl-text-eupl-12).

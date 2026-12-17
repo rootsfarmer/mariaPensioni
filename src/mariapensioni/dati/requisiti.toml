@@ -1,0 +1,133 @@
+# Requisiti di accesso alle prestazioni pensionistiche (gestioni private INPS).
+#
+# Ogni prestazione ha uno o più periodi: si applica il periodo in vigore
+# alla data in cui si maturano i requisiti.
+# Durate nel formato "67a", "42a10m", "3m".
+# Requisiti diversi per uomini e donne: { M = "42a10m", F = "41a10m" }.
+# Ogni periodo deve indicare la fonte normativa.
+#
+# Aggiornare quando: decreto biennale di adeguamento alla speranza di vita,
+# legge di bilancio (gennaio), circolari INPS di attuazione.
+
+aggiornato = 2026-11-06
+# Oltre questa data i requisiti non sono ancora stabiliti: il programma
+# applica l'ultimo periodo disponibile e lo segnala.
+requisiti_definiti_fino_al = 2028-12-31
+
+[prestazioni.vecchiaia]
+nome = "Pensione di vecchiaia"
+norma = "art. 24, c. 6, DL 201/2011"
+finestra_mesi = 0
+contributi_considerati = "totali"
+note = ["Lavoratori dipendenti: la decorrenza richiede la cessazione del rapporto di lavoro."]
+
+[[prestazioni.vecchiaia.periodi]]
+dal = 2024-01-01
+eta = "67a"
+contributi = "20a"
+soglia_assegno_sociale_contributivi_puri = 1.0
+fonte = "art. 24 DL 201/2011; adeguamenti alla speranza di vita nulli fino al 2026; L. 213/2023 per la soglia di importo"
+
+[[prestazioni.vecchiaia.periodi]]
+dal = 2027-01-01
+eta = "67a1m"
+contributi = "20a"
+soglia_assegno_sociale_contributivi_puri = 1.0
+fonte = "adeguamento alla speranza di vita 2027 (circ. INPS 28/2026)"
+
+[[prestazioni.vecchiaia.periodi]]
+dal = 2028-01-01
+eta = "67a3m"
+contributi = "20a"
+soglia_assegno_sociale_contributivi_puri = 1.0
+fonte = "adeguamento alla speranza di vita 2028 (circ. INPS 28/2026)"
+
+
+[prestazioni.vecchiaia_contributiva]
+nome = "Pensione di vecchiaia contributiva (71 anni)"
+norma = "art. 24, c. 7, DL 201/2011"
+finestra_mesi = 0
+contributi_considerati = "effettivi"
+solo_contributivi_puri = true
+note = ["Nessun importo minimo. Contribuzione effettiva (esclusa la figurativa)."]
+
+[[prestazioni.vecchiaia_contributiva.periodi]]
+dal = 2024-01-01
+eta = "71a"
+contributi = "5a"
+fonte = "art. 24, c. 7, DL 201/2011; adeguamenti nulli fino al 2026"
+
+[[prestazioni.vecchiaia_contributiva.periodi]]
+dal = 2027-01-01
+eta = "71a1m"
+contributi = "5a"
+fonte = "adeguamento alla speranza di vita 2027 (circ. INPS 28/2026)"
+
+[[prestazioni.vecchiaia_contributiva.periodi]]
+dal = 2028-01-01
+eta = "71a3m"
+contributi = "5a"
+fonte = "adeguamento alla speranza di vita 2028 (circ. INPS 28/2026)"
+
+
+[prestazioni.anticipata]
+nome = "Pensione anticipata ordinaria"
+norma = "art. 24, c. 10, DL 201/2011; art. 15 DL 4/2019"
+finestra_mesi = 3
+contributi_considerati = "esclusa_disoccupazione"
+contributi_effettivi_minimi = "35a"
+note = [
+    "Qualsiasi età. La contribuzione figurativa per disoccupazione (NASpI) non è utile al diritto.",
+    "Servono 35 anni al netto della figurativa per malattia e disoccupazione (orientamento INPS; contra Cass. 24916/2024).",
+]
+
+[[prestazioni.anticipata.periodi]]
+dal = 2024-01-01
+contributi = { M = "42a10m", F = "41a10m" }
+fonte = "art. 15 DL 4/2019 (requisito bloccato fino al 2026)"
+
+[[prestazioni.anticipata.periodi]]
+dal = 2027-01-01
+contributi = { M = "42a11m", F = "41a11m" }
+fonte = "adeguamento alla speranza di vita 2027 (circ. INPS 28/2026)"
+
+[[prestazioni.anticipata.periodi]]
+dal = 2028-01-01
+contributi = { M = "43a1m", F = "42a1m" }
+fonte = "adeguamento alla speranza di vita 2028 (circ. INPS 28/2026)"
+
+
+[prestazioni.anticipata_contributiva]
+nome = "Pensione anticipata contributiva (64 anni)"
+norma = "art. 24, c. 11, DL 201/2011; L. 213/2023"
+finestra_mesi = 3
+contributi_considerati = "effettivi"
+solo_contributivi_puri = true
+note = ["Contribuzione effettiva (esclusa la figurativa)."]
+
+[[prestazioni.anticipata_contributiva.periodi]]
+dal = 2024-01-01
+eta = "64a"
+contributi = "20a"
+soglia_assegno_sociale = 3.0
+soglia_madri_1_figlio = 2.8
+soglia_madri_2_figli = 2.6
+fonte = "art. 24, c. 11, DL 201/2011, come modificato dalla L. 213/2023"
+
+[[prestazioni.anticipata_contributiva.periodi]]
+dal = 2027-01-01
+eta = "64a1m"
+contributi = "20a1m"
+soglia_assegno_sociale = 3.0
+soglia_madri_1_figlio = 2.8
+soglia_madri_2_figli = 2.6
+fonte = "adeguamento alla speranza di vita 2027 (circ. INPS 28/2026)"
+
+[[prestazioni.anticipata_contributiva.periodi]]
+dal = 2028-01-01
+eta = "64a3m"
+contributi = "20a3m"
+soglia_assegno_sociale = 3.0
+soglia_madri_1_figlio = 2.8
+soglia_madri_2_figli = 2.6
+fonte = "adeguamento alla speranza di vita 2028 (circ. INPS 28/2026)"

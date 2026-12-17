@@ -1,0 +1,34 @@
+"""Lettura di un caso da file TOML (vedi la cartella `esempi`)."""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+
+from .modelli import AnnoRetributivo, Caso
+
+_CAMPI_CASO = {
+    "nome", "sesso", "data_nascita", "gestione", "data_riferimento", "primo_contributo",
+    "settimane_totali", "settimane_figurative", "settimane_figurative_disoccupazione",
+    "settimane_figurative_malattia", "numero_figli", "date_nascita_figli", "servizio_militare",
+    "altre_gestioni", "retribuzione_annua_futura",
+    "settimane_annue_future", "data_cessazione",
+}
+
+
+def leggi_caso(percorso: str | Path) -> Caso:
+    with open(percorso, "rb") as f:
+        dati = tomllib.load(f)
+    return caso_da_dizionario(dati)
+
+
+def caso_da_dizionario(dati: dict) -> Caso:
+    assistito = dict(dati.get("assistito", {}))
+    sconosciuti = set(assistito) - _CAMPI_CASO
+    if sconosciuti:
+        raise ValueError(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}")
+    retribuzioni = [
+        AnnoRetributivo(anno=int(r["anno"]), imponibile=float(r["imponibile"]), aliquota=r.get("aliquota"))
+        for r in dati.get("retribuzioni", [])
+    ]
+    return Caso(retribuzioni=retribuzioni, **assistito)
