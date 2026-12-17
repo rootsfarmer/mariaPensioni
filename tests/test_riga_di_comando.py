@@ -28,5 +28,17 @@ def test_esempio_misto_in_json(capsys):
     assert dati["programma"]["nome"] == "mariaPensioni"
 
 
+def test_donazioni_solo_nell_aiuto(capsys):
+    # Il link per le donazioni sta nell'aiuto, mai nei resoconti: vanno agli assistiti.
+    import pytest
+
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    assert "paypal.me" in capsys.readouterr().out
+    for opzioni in ([], ["--json"], ["--dettaglio"]):
+        main(["calcola", str(ESEMPI / "sistema_misto.toml"), *opzioni])
+        assert "paypal" not in capsys.readouterr().out.lower()
+
+
 def test_file_inesistente(capsys):
     assert main(["calcola", "non_esiste.toml"]) == 2

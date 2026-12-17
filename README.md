@@ -74,6 +74,11 @@ Patronati, CAF, studi e privati che lo usano possono segnalarlo con il modulo
 [Uso mariaPensioni](https://github.com/rootsfarmer/mariaPensioni/issues/new?template=uso_mariapensioni.yml):
 serve a capire a chi è utile e cosa migliorare per primo.
 
+## Sostieni mariaPensioni
+
+mariaPensioni è gratuito e resta gratuito. Chi vuole aiutarne lo sviluppo può fare una
+donazione libera con PayPal: [paypal.me/dentexita](https://www.paypal.me/dentexita).
+
 ## Contribuire
 
 Segnalazioni e proposte sono benvenute: leggere [CONTRIBUTING.md](CONTRIBUTING.md).

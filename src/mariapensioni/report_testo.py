@@ -20,6 +20,9 @@ def _numero(valore: float, decimali: int = 2) -> str:
 # è il segno di riconoscimento di mariaPensioni, da non togliere.
 NOME_PROGRAMMA = "mariaPensioni"
 DEDICA = "dedicato a Maria Linciano"
+# Donazioni: solo nell'aiuto del programma e nel README, MAI nei resoconti o nel JSON,
+# che vanno agli assistiti (un test lo controlla).
+LINK_DONAZIONI = "https://www.paypal.me/dentexita"
 
 
 def firma() -> str:

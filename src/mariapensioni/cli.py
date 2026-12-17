@@ -14,7 +14,7 @@ from . import __version__
 from .anonimo import anonimizza
 from .input_caso import leggi_caso
 from .modelli import Ipotesi
-from .report_testo import resoconto_json, resoconto_testo
+from .report_testo import LINK_DONAZIONI, resoconto_json, resoconto_testo
 from .simulazione import simula
 
 
@@ -23,6 +23,8 @@ def _crea_parser() -> argparse.ArgumentParser:
         prog="mariapensioni",
         description="mariaPensioni — verifica del diritto e simulazione della pensione (INPS). "
         "Stime indicative. Programma dedicato a Maria Linciano.",
+        # Solo nell'aiuto: mai nei resoconti, che vanno agli assistiti.
+        epilog=f"Programma gratuito. Per sostenerlo: {LINK_DONAZIONI}",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sotto = parser.add_subparsers(dest="comando", required=True)
