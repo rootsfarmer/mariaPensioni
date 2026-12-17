@@ -7,6 +7,9 @@ build/
 dist/
 .pytest_cache/
 
+# Note personali per altre IA: restano sul PC
+per_grok.txt
+
 # Mai nel repository: documenti e casi reali di assistiti
 casi_privati/
 *.pdf

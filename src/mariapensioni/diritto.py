@@ -499,7 +499,11 @@ def verifica_prestazione(
             esito.note.append(
                 f"Con l'opzione contributiva: {formatta_euro(opzione)} al mese "
                 f"({formatta_euro(abs(differenza))} {'in più' if differenza > 0 else 'in meno'}). "
-                "Possibile con almeno 15 anni di contributi, di cui 5 dal 1996."
+                "Possibile con almeno 15 anni di contributi, di cui 5 dal 1996. "
+                # Il metodo per i contributi prima del 1996 è in verifica sulle fonti INPS:
+                # finché non è confermato, l'importo va preso come indicativo.
+                "Importo approssimato: il calcolo dei contributi prima del 1996 con l'opzione è in "
+                "verifica sulle circolari INPS; non basare la scelta solo su questo confronto."
             )
         # Integrazione al minimo: solo per chi ha contributi prima del 1996.
         if importo_retributivo is not None:
