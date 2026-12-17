@@ -35,9 +35,14 @@ pip install -e .
 mariapensioni calcola esempi/contributivo_puro.toml
 mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante anno per anno
 mariapensioni calcola esempi/sistema_misto.toml --json            # risultato in JSON
+mariapensioni importa estratto.xml -o caso.toml                   # dall'estratto conto INPS in XML
+mariapensioni calcola estratto.xml                                # calcolo diretto dall'estratto XML
 ```
 
 Il caso si descrive in un file di testo: vedi i modelli commentati nella cartella [esempi](esempi).
+In alternativa si parte dall'estratto conto contributivo in XML scaricato dal sito INPS:
+`importa` crea il file del caso, da controllare e completare (figli, servizio militare, lavoro futuro).
+Gli estratti dei propri assistiti vanno tenuti fuori dalla cartella del progetto.
 
 ## Come è fatto
 

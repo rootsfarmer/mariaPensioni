@@ -1,4 +1,8 @@
-"""Riga di comando: `mariapensioni calcola caso.toml`."""
+"""Riga di comando.
+
+- `mariapensioni importa estratto.xml -o caso.toml`: dall'estratto INPS al file del caso;
+- `mariapensioni calcola caso.toml` (oppure direttamente `calcola estratto.xml`).
+"""
 
 from __future__ import annotations
 
@@ -16,13 +20,20 @@ from .simulazione import simula
 def _crea_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mariapensioni",
-        description="Verifica del diritto e simulazione della pensione (INPS). Stime indicative.",
+        description="mariaPensioni — verifica del diritto e simulazione della pensione (INPS). "
+        "Stime indicative. Programma dedicato a Maria Linciano.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sotto = parser.add_subparsers(dest="comando", required=True)
 
-    calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML")
-    calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi)")
+    importa = sotto.add_parser(
+        "importa", help="trasforma l'estratto conto INPS (XML) in un file TOML del caso, da controllare e completare"
+    )
+    importa.add_argument("estratto", help="estratto conto in formato XML scaricato dal sito INPS")
+    importa.add_argument("-o", "--uscita", help="file TOML da creare (se manca, il caso viene stampato a video)")
+
+    calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML o XML")
+    calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
     calcola.add_argument("--json", action="store_true", help="risultato in formato JSON")
     calcola.add_argument("--dettaglio", action="store_true", help="mostra il montante anno per anno")
     calcola.add_argument(
@@ -40,6 +51,26 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     args = _crea_parser().parse_args(argv)
+    if args.comando == "importa":
+        from xml.etree.ElementTree import ParseError
+
+        from .import_estratto import caso_da_estratto, dati_in_toml
+
+        try:
+            dati, note = caso_da_estratto(args.estratto)
+        except (OSError, ValueError, ParseError) as errore:
+            print(f"Errore nella lettura dell'estratto: {errore}", file=sys.stderr)
+            return 2
+        testo = dati_in_toml(dati, note)
+        if args.uscita:
+            with open(args.uscita, "w", encoding="utf-8") as f:
+                f.write(testo)
+            print(f"Caso salvato in {args.uscita}. Controllarlo e completarlo prima del calcolo.")
+            for n in note:
+                print(f"- {n}")
+        else:
+            print(testo)
+        return 0
     if args.comando == "calcola":
         try:
             caso = leggi_caso(args.caso)

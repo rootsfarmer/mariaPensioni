@@ -1,0 +1,285 @@
+"""Lettura dell'estratto conto contributivo in formato XML, scaricato dal sito INPS.
+
+Dall'estratto si ricavano i dati del caso: nascita, settimane, figurative, retribuzioni.
+Il risultato è lo stesso dizionario che si scriverebbe a mano nel file TOML del caso,
+così si può controllare, completare (figli, servizio militare...) e salvare.
+
+Come si conta, in breve:
+- ogni riga dice quanti contributi vale "ai fini del diritto" e "ai fini del calcolo",
+  in settimane o in mesi (1 mese = 52/12 settimane) o in giorni (6 giorni = 1 settimana);
+- in uno stesso anno non si contano più di 52 settimane (le righe a volte si sovrappongono);
+- le righe del FPLD (lavoro dipendente) formano il caso; le altre gestioni
+  (commercianti, artigiani, estero...) vengono elencate a parte, perché si possono usare
+  solo con cumulo, totalizzazione, ricongiunzione o convenzioni internazionali;
+- le figurative si riconoscono dalla descrizione (malattia, cassa integrazione, maternità,
+  servizio militare, disoccupazione); per la disoccupazione decide la nota "O" dell'INPS:
+  con la nota (NASpI, ASpI...) non vale per l'anticipata, senza (disoccupazione agricola,
+  mobilità) vale, ma non entra nei 35 anni di contribuzione effettiva.
+
+Il codice fiscale e l'indirizzo NON vengono letti: non servono al calcolo.
+"""
+
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+SETTIMANE_ANNO = 52
+
+# Nomi delle gestioni come compaiono nel campo CodiceFondo.
+NOMI_FONDI = {
+    "FPLD": "lavoro dipendente (FPLD)",
+    "COM": "commercianti",
+    "ART": "artigiani",
+    "CD": "coltivatori diretti",
+    "EXT": "estero",
+}
+
+# Parole che, nella descrizione della riga, indicano contributi figurativi.
+PAROLE_DISOCCUPAZIONE = ("naspi", "disoccup", "mobilita", "dis-coll", "aspi")
+PAROLE_MALATTIA = ("malattia", "infort")
+PAROLE_ALTRE_FIGURATIVE = ("cassa integrazione", "maternit", "militare", "figurativ", "congedo", "donazione")
+
+
+@dataclass
+class RigaEstratto:
+    """Una riga dell'estratto conto, già convertita in settimane."""
+
+    dal: date
+    al: date
+    fondo: str  # FPLD, COM, ART, EXT...
+    descrizione: str
+    settimane_diritto: float
+    settimane_calcolo: float
+    retribuzione: float  # euro
+    note: frozenset[str] = frozenset()  # codici delle note INPS della riga (es. "O")
+
+    @property
+    def tipo_figurativa(self) -> str | None:
+        """"disoccupazione", "altra_disoccupazione", "malattia", "altra" oppure None
+        se è contribuzione effettiva.
+
+        "disoccupazione" = righe con la nota "O" dell'INPS ("non utile per la pensione di
+        anzianità": NASpI, ASpI, mini-ASpI...), escluse dall'anticipata.
+        "altra_disoccupazione" = disoccupazione agricola, mobilità e simili: utili per
+        l'anticipata, ma non per i 35 anni di contribuzione effettiva.
+        """
+        testo = self.descrizione.lower().replace("'", "")
+        if "O" in self.note:
+            return "disoccupazione"
+        if any(p in testo for p in PAROLE_DISOCCUPAZIONE):
+            return "altra_disoccupazione"
+        if any(p in testo for p in PAROLE_MALATTIA):
+            return "malattia"
+        if any(p in testo for p in PAROLE_ALTRE_FIGURATIVE):
+            return "altra"
+        return None
+
+
+def _testo(nodo: ET.Element | None, percorso: str, predefinito: str = "") -> str:
+    if nodo is None:
+        return predefinito
+    trovato = nodo.find(percorso)
+    return (trovato.text or "").strip() if trovato is not None and trovato.text else predefinito
+
+
+def _data(nodo: ET.Element | None) -> date | None:
+    """Le date nell'estratto sono divise in <Giorno>, <Mese>, <Anno>."""
+    if nodo is None:
+        return None
+    return date(int(_testo(nodo, "Anno")), int(_testo(nodo, "Mese")), int(_testo(nodo, "Giorno")))
+
+
+GIORNATE_ANNO_AGRICOLI = 270  # operai agricoli: 270 giornate = un anno intero (52 settimane)
+
+
+def _in_settimane(valore: str, unita: str, agricolo: bool = False) -> float:
+    """Converte i contributi della riga in settimane.
+
+    - mesi: 1 mese = 52/12 settimane (4,33);
+    - giornate degli operai agricoli: 270 giornate = 52 settimane (1 giornata = 0,193 settimane);
+    - altre giornate: 6 giornate = 1 settimana.
+    """
+    numero = float(valore.replace(",", ".") or 0)
+    unita = unita.lower()
+    if unita.startswith("mes"):
+        return numero * SETTIMANE_ANNO / 12
+    if unita.startswith("giorn"):
+        if agricolo:
+            return numero * SETTIMANE_ANNO / GIORNATE_ANNO_AGRICOLI
+        return numero / 6
+    return numero  # settimane
+
+
+def _anni_agricoli(radice: ET.Element) -> set[int]:
+    """Anni con lavoro agricolo: in quegli anni le giornate (anche di malattia,
+    maternità, disoccupazione agricola) si convertono con la regola delle 270 giornate."""
+    anni = set()
+    for r in radice.iter("RigaContributi"):
+        if "agric" in _testo(r, "TipoContribuzione").lower():
+            anni.add(int(_testo(r, "Dal/Anno")))
+    return anni
+
+
+def leggi_righe(radice: ET.Element) -> list[RigaEstratto]:
+    righe = []
+    anni_agricoli = _anni_agricoli(radice)
+    for r in radice.iter("RigaContributi"):
+        unita = _testo(r, "TipoContributo", "Settimane")
+        agricolo = int(_testo(r, "Dal/Anno")) in anni_agricoli
+        righe.append(RigaEstratto(
+            dal=_data(r.find("Dal")),
+            al=_data(r.find("Al")),
+            fondo=_testo(r, "CodiceFondo", "?").strip(),
+            descrizione=_testo(r, "TipoContribuzione"),
+            settimane_diritto=_in_settimane(_testo(r, "ContributiUtiliDiritto", "0"), unita, agricolo),
+            settimane_calcolo=_in_settimane(_testo(r, "ContributiUtiliCalcolo", "0"), unita, agricolo),
+            retribuzione=float(_testo(r, "RetribuzioneEuro", "0") or 0),
+            # le note stanno in <PrimaNota>, <SecondaNota>...: si prende il <Codice> di ognuna
+            note=frozenset(
+                (figlio.findtext("Codice") or "").strip() for figlio in r if figlio.tag.endswith("Nota")
+            ),
+        ))
+    return righe
+
+
+def _settimane_per_anno(righe: list[RigaEstratto], campo: str) -> dict[int, float]:
+    """Somma delle settimane per anno, al massimo 52 (le righe possono sovrapporsi)."""
+    per_anno: dict[int, float] = defaultdict(float)
+    for r in righe:
+        per_anno[r.dal.year] += getattr(r, campo)
+    return {anno: min(s, SETTIMANE_ANNO) for anno, s in per_anno.items()}
+
+
+def _arrotonda(valore: float) -> float:
+    return round(valore, 1)
+
+
+def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
+    """Legge l'estratto XML. Restituisce (dati del caso, note per l'operatore).
+
+    I dati hanno la stessa forma del file TOML: {"assistito": {...}, "retribuzioni": [...]}.
+    """
+    radice = ET.parse(percorso).getroot()
+    anagrafica = radice.find("DatiAnagrafici")
+    sesso_testo = _testo(anagrafica, "Sesso").lower()
+    emissione = _data(radice.find("Aggiornamento/DataEmissioneEstratto"))
+    righe = leggi_righe(radice)
+    note: list[str] = []
+
+    fpld = [r for r in righe if r.fondo == "FPLD"]
+    altre = [r for r in righe if r.fondo != "FPLD"]
+    if not fpld:
+        raise ValueError("Nell'estratto non ci sono contributi da lavoro dipendente (FPLD).")
+
+    # Settimane utili al diritto, anno per anno (massimo 52), e le loro parti figurative.
+    diritto = _settimane_per_anno(fpld, "settimane_diritto")
+    totali = sum(diritto.values())
+    figurative = defaultdict(float)
+    for r in fpld:
+        if r.tipo_figurativa:
+            figurative[r.tipo_figurativa] += r.settimane_diritto
+    tutte_figurative = min(sum(figurative.values()), totali)
+
+    # Retribuzioni e settimane per il calcolo, anno per anno.
+    retribuzioni_anno: dict[int, float] = defaultdict(float)
+    for r in fpld:
+        retribuzioni_anno[r.dal.year] += r.retribuzione
+    calcolo = _settimane_per_anno(fpld, "settimane_calcolo")
+    retribuzioni = [
+        {"anno": anno, "imponibile": round(retribuzioni_anno[anno], 2), "settimane": _arrotonda(calcolo.get(anno, 0))}
+        for anno in sorted(retribuzioni_anno)
+        if retribuzioni_anno[anno] > 0
+    ]
+
+    assistito = {
+        "nome": f"{_testo(anagrafica, 'Cognome')} {_testo(anagrafica, 'Nome')}".strip() or "Assistito",
+        "sesso": "F" if sesso_testo.startswith("f") else "M",
+        "data_nascita": _data(anagrafica.find("DataNascita")) if anagrafica is not None else None,
+        "gestione": "FPLD",
+        "data_riferimento": emissione or max(r.al for r in fpld),
+        "primo_contributo": min(r.dal for r in fpld),
+        "settimane_totali": _arrotonda(totali),
+        "settimane_figurative": _arrotonda(tutte_figurative),
+        "settimane_figurative_disoccupazione": _arrotonda(figurative["disoccupazione"]),
+        "settimane_figurative_altra_disoccupazione": _arrotonda(figurative["altra_disoccupazione"]),
+        "settimane_figurative_malattia": _arrotonda(figurative["malattia"]),
+        # Dall'estratto non si sa se lavora ancora: si ipotizza che non versi più contributi.
+        "settimane_annue_future": 0.0,
+    }
+    # Solo per chi ha contributi prima del 1996: settimane ai tre spartiacque.
+    if assistito["primo_contributo"].year < 1996:
+        assistito["settimane_al_1992"] = _arrotonda(sum(s for a, s in diritto.items() if a <= 1992))
+        assistito["settimane_al_1995"] = _arrotonda(sum(s for a, s in diritto.items() if a <= 1995))
+        assistito["settimane_al_2011"] = _arrotonda(sum(s for a, s in diritto.items() if a <= 2011))
+
+    # Altre gestioni: elencate, non sommate.
+    if altre:
+        per_fondo: dict[str, list[RigaEstratto]] = defaultdict(list)
+        for r in altre:
+            per_fondo[r.fondo].append(r)
+        elenco = []
+        for fondo, righe_fondo in per_fondo.items():
+            settimane = sum(_settimane_per_anno(righe_fondo, "settimane_diritto").values())
+            dal = min(r.dal for r in righe_fondo).year
+            al = max(r.al for r in righe_fondo).year
+            elenco.append(f"{NOMI_FONDI.get(fondo, fondo)}: {settimane:.0f} settimane ({dal}-{al})")
+        assistito["altre_gestioni"] = elenco
+        note.append(
+            "Contributi in altre gestioni non sommati al FPLD: " + "; ".join(elenco)
+            + ". Valutare cumulo, totalizzazione, ricongiunzione o convenzioni internazionali."
+        )
+    else:
+        assistito["altre_gestioni"] = []
+
+    if _anni_agricoli(radice):
+        note.append(
+            "Lavoro agricolo: le giornate sono convertite in settimane in modo approssimato "
+            "(270 giornate = 52 settimane, massimo 52 l'anno). Sostituire i totali con le settimane "
+            "certificate nell'ECOCERT."
+        )
+    senza_retribuzione = sum(r.settimane_calcolo for r in fpld if r.retribuzione == 0)
+    if senza_retribuzione > 0:
+        note.append(
+            f"{senza_retribuzione:.0f} settimane hanno nell'estratto la retribuzione mancante (es. agricoli "
+            "fino al 1997, figurative per disoccupazione agricola, malattia, maternità): quota C, "
+            "quote retributive e opzione contributiva risultano sottostimate. Integrare le retribuzioni "
+            "dall'ECOCERT o dalla stampa del calcolo INPS."
+        )
+    note.append(
+        "Ipotesi: nessun contributo dopo la data dell'estratto. Se lavora ancora, indicare "
+        "retribuzione_annua_futura e settimane_annue_future (es. 52)."
+    )
+    note.append("Dati da completare a mano se servono: figli, servizio militare, data di cessazione.")
+    return {"assistito": assistito, "retribuzioni": retribuzioni}, note
+
+
+# --- scrittura in TOML ------------------------------------------------------------------
+
+
+def _valore_toml(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, date):
+        return v.isoformat()
+    if isinstance(v, list):
+        return "[" + ", ".join(_valore_toml(x) for x in v) + "]"
+    testo = str(v).replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{testo}"'
+
+
+def dati_in_toml(dati: dict, note: list[str]) -> str:
+    """Il caso in formato TOML, pronto da salvare e completare."""
+    righe = ["# mariaPensioni — caso importato dall'estratto conto INPS (XML). Controllare e completare.", ""]
+    righe += [f"# NOTA: {n}" for n in note]
+    righe += ["", "[assistito]"]
+    righe += [f"{k} = {_valore_toml(v)}" for k, v in dati["assistito"].items() if v is not None]
+    for r in dati["retribuzioni"]:
+        righe += ["", "[[retribuzioni]]"]
+        righe += [f"{k} = {_valore_toml(v)}" for k, v in r.items()]
+    return "\n".join(righe) + "\n"

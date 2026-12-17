@@ -10,7 +10,7 @@ from .modelli import AnnoRetributivo, Caso
 _CAMPI_CASO = {
     "nome", "sesso", "data_nascita", "gestione", "data_riferimento", "primo_contributo",
     "settimane_totali", "settimane_figurative", "settimane_figurative_disoccupazione",
-    "settimane_figurative_malattia", "numero_figli", "date_nascita_figli", "servizio_militare",
+    "settimane_figurative_malattia", "settimane_figurative_altra_disoccupazione", "numero_figli", "date_nascita_figli", "servizio_militare",
     "altre_gestioni", "retribuzione_annua_futura", "settimane_al_1992", "settimane_al_1995",
     "settimane_al_2011",
     "settimane_annue_future", "data_cessazione",
@@ -18,6 +18,12 @@ _CAMPI_CASO = {
 
 
 def leggi_caso(percorso: str | Path) -> Caso:
+    """Legge un caso da file TOML oppure direttamente dall'estratto conto INPS in XML."""
+    if Path(percorso).suffix.lower() == ".xml":
+        from .import_estratto import caso_da_estratto
+
+        dati, _note = caso_da_estratto(percorso)
+        return caso_da_dizionario(dati)
     with open(percorso, "rb") as f:
         dati = tomllib.load(f)
     return caso_da_dizionario(dati)

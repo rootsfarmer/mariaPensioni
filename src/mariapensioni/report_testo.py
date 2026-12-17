@@ -16,12 +16,25 @@ def _numero(valore: float, decimali: int = 2) -> str:
     return testo.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+# Il nome del programma compare in testa e in fondo a ogni resoconto (e nel JSON):
+# è il segno di riconoscimento di mariaPensioni, da non togliere.
+NOME_PROGRAMMA = "mariaPensioni"
+DEDICA = "dedicato a Maria Linciano"
+
+
+def firma() -> str:
+    return f"{NOME_PROGRAMMA} {__version__} — {DEDICA}"
+
+
 def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     c = r.caso
     righe: list[str] = []
     a = righe.append
 
-    a(f"SIMULAZIONE PENSIONE — mariaPensioni {__version__}")
+    a("=" * 72)
+    a(f"  {NOME_PROGRAMMA} {__version__}  ·  {DEDICA}")
+    a("=" * 72)
+    a("SIMULAZIONE PENSIONE")
     a(f"Data di elaborazione: {formatta_data(r.ipotesi.data_elaborazione)}")
     a("")
     a("POSIZIONE")
@@ -32,6 +45,8 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
       f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")
     if c.data_cessazione:
         a(f"  Cessazione dell'attività ipotizzata: {formatta_data(c.data_cessazione)}")
+    elif c.settimane_annue_future <= 0:
+        a("  Nessun contributo ipotizzato dopo la data dell'estratto")
     else:
         a("  Attività lavorativa ipotizzata fino alla decorrenza della pensione")
     a("")
@@ -91,6 +106,8 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
         a(f"  {nome}: {formatta_data(d)}")
     a("")
     a(r.avvertenza)
+    a("")
+    a(f"— {firma()} —")
     return "\n".join(righe)
 
 
@@ -101,4 +118,6 @@ def _serializza(valore):
 
 
 def resoconto_json(r: Risultato) -> str:
-    return json.dumps(asdict(r), default=_serializza, ensure_ascii=False, indent=2)
+    dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
+    dati.update(asdict(r))
+    return json.dumps(dati, default=_serializza, ensure_ascii=False, indent=2)

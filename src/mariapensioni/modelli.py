@@ -31,7 +31,11 @@ class Caso:
     primo_contributo: date
     settimane_totali: float  # settimane utili al diritto alla data di riferimento
     settimane_figurative: float = 0  # tutta la contribuzione figurativa
-    settimane_figurative_disoccupazione: float = 0  # di cui NASpI e disoccupazione
+    # di cui NASpI, ASpI, mini-ASpI, DIS-COLL (nota "O" dell'estratto): non utili per l'anticipata
+    settimane_figurative_disoccupazione: float = 0
+    # di cui altra disoccupazione (agricola, ordinaria, mobilità): utile per l'anticipata,
+    # ma esclusa dai 35 anni di contribuzione effettiva
+    settimane_figurative_altra_disoccupazione: float = 0
     settimane_figurative_malattia: float = 0  # di cui malattia
     # Solo per chi ha contributi prima del 1996 (sistema misto o retributivo):
     settimane_al_1992: float | None = None  # settimane al 31/12/1992 -> quota A
@@ -54,7 +58,11 @@ class Caso:
         self.sesso = self.sesso.upper()
         if self.sesso not in ("M", "F"):
             raise ValueError("sesso deve essere 'M' o 'F'")
-        figurative_parziali = self.settimane_figurative_disoccupazione + self.settimane_figurative_malattia
+        figurative_parziali = (
+            self.settimane_figurative_disoccupazione
+            + self.settimane_figurative_altra_disoccupazione
+            + self.settimane_figurative_malattia
+        )
         if figurative_parziali > self.settimane_figurative:
             raise ValueError("Le figurative per disoccupazione e malattia superano il totale delle figurative.")
         if self.settimane_figurative > self.settimane_totali:

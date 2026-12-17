@@ -18,6 +18,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 | Pacchetti | Windows: installer/.exe — Linux: AppImage o Flatpak |
 | Licenza | **GNU GPL-3.0** (scelta tra quelle proposte da GitHub; chi modifica e redistribuisce deve pubblicare il codice) |
 | Controllo | Ogni modifica esterna approvata dal responsabile (CODEOWNERS + ramo protetto) |
+| Nome visibile | "mariaPensioni" (con la dedica a Maria Linciano) sempre in evidenza: schermata di avvio e intestazione della finestra, intestazione e piè di pagina di ogni pagina del prospetto PDF, testa e fondo del resoconto, campo `programma` del JSON |
 | Stile del codice | Il più semplice possibile, commenti in italiano comprensibili a chi conosce la previdenza |
 
 ## Architettura

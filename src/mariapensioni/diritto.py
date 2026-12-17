@@ -65,8 +65,10 @@ def settimane_utili(caso: Caso, criterio: str) -> float:
 
     - "totali": tutte le settimane (vecchiaia);
     - "effettivi": senza alcuna figurativa (prestazioni contributive);
-    - "esclusa_disoccupazione": senza NASpI/disoccupazione (anticipata ordinaria);
-    - "esclusa_disoccupazione_malattia": senza NASpI e malattia (i 35 anni dell'anticipata).
+    - "esclusa_disoccupazione": senza NASpI/ASpI (anticipata ordinaria); la disoccupazione
+      agricola e la mobilità restano utili;
+    - "esclusa_disoccupazione_malattia": senza alcuna disoccupazione né malattia
+      (i 35 anni di contribuzione effettiva dell'anticipata).
     """
     if criterio == "totali":
         return caso.settimane_totali
@@ -78,6 +80,7 @@ def settimane_utili(caso: Caso, criterio: str) -> float:
         return (
             caso.settimane_totali
             - caso.settimane_figurative_disoccupazione
+            - caso.settimane_figurative_altra_disoccupazione
             - caso.settimane_figurative_malattia
         )
     raise ValueError(f"Criterio di contribuzione sconosciuto: {criterio}")
@@ -362,6 +365,17 @@ def verifica_prestazione(
         return esito
     gia_maturato = data_mat <= caso.data_riferimento
 
+    # I 35 anni di contribuzione effettiva sono un orientamento INPS contestato dalla Cassazione:
+    # se sono loro a spostare la data, si mostra anche la data senza questo vincolo.
+    if prestazione.contributi_effettivi_minimi is not None:
+        senza_35, _ = maturazione(caso, replace(prestazione, contributi_effettivi_minimi=None))
+        if senza_35 is not None and senza_35 < data_mat:
+            esito.note.append(
+                f"Senza il vincolo dei 35 anni effettivi (Cass. 24916/2024) i requisiti si raggiungono "
+                f"il {formatta_data(senza_35)}, decorrenza {formatta_data(decorrenza(prestazione, senza_35))}: "
+                "probabile contestazione INPS, da valutare anche in sede giudiziale."
+            )
+
     # --- 2. Decorrenza ------------------------------------------------------------------
     data_dec = decorrenza(prestazione, data_mat)
     # Se i requisiti ci sono già, la pensione non può decorrere prima della domanda.
@@ -411,6 +425,9 @@ def verifica_prestazione(
         if calcolo.importo_mensile < soglia:
             avvisi.unisci(avvisi_calcolo)
             esito.esito = "non maturabile"
+            esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
+            esito.requisito_contributi = str(periodo.contributi[caso.sesso])
+            esito.fonte_requisiti = periodo.fonte
             esito.note.append(
                 f"Importo stimato ({formatta_euro(calcolo.importo_mensile)}) inferiore alla soglia "
                 f"di {formatta_euro(soglia)} anche nei dieci anni successivi."

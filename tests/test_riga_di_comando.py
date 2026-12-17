@@ -14,6 +14,10 @@ def test_esempio_contributivo(capsys):
     assert codice == 0
     assert "VERIFICA DEL DIRITTO" in uscita
     assert "Pensione di vecchiaia" in uscita
+    # Il nome del programma deve stare in testa e in fondo al resoconto.
+    righe = uscita.strip().splitlines()
+    assert "mariaPensioni" in righe[1]
+    assert "mariaPensioni" in righe[-1] and "Maria Linciano" in righe[-1]
 
 
 def test_esempio_misto_in_json(capsys):
@@ -21,6 +25,7 @@ def test_esempio_misto_in_json(capsys):
     dati = json.loads(capsys.readouterr().out)
     assert codice == 0
     assert dati["esiti"][0]["codice"] == "vecchiaia"
+    assert dati["programma"]["nome"] == "mariaPensioni"
 
 
 def test_file_inesistente(capsys):
