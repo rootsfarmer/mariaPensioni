@@ -18,3 +18,7 @@ casi_privati/
 
 # Collegamento locale del server MCP (contiene un percorso di questo PC)
 .mcp.json
+
+# Casella dei messaggi tra le IA: resta solo sul PC (il repository e' pubblico)
+scambio_ia/messaggi/
+scambio_ia/letti/

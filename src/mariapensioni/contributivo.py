@@ -71,7 +71,7 @@ def _giorni_nell_anno(anno: int) -> int:
     return (date(anno + 1, 1, 1) - date(anno, 1, 1)).days
 
 
-def anni_di_lavoro(caso: Caso, fino_al: date) -> list[AnnoLavoro]:
+def anni_di_lavoro(caso: Caso, fino_al: date, massimale=None) -> list[AnnoLavoro]:
     """Retribuzioni anno per anno: quelle dell'estratto più quelle future ipotizzate.
 
     Righe dello stesso anno si sommano solo se hanno la stessa gestione e la stessa aliquota
@@ -80,6 +80,9 @@ def anni_di_lavoro(caso: Caso, fino_al: date) -> list[AnnoLavoro]:
     Il futuro va dal giorno dopo la data dell'estratto fino a `fino_al` (o alla cessazione),
     in proporzione ai giorni. Esempio: retribuzione futura 36.500 €, estratto al 30/11/2026:
     nel 2026 si aggiungono 31 giorni su 365, cioè 3.100 € e 4,4 settimane.
+
+    `massimale`: se indicato, funzione anno -> massimale contributivo annuo; in un anno
+    le retribuzioni (estratto più ipotesi) non lo superano.
     """
     anni: dict[tuple, AnnoLavoro] = {}
     for r in caso.retribuzioni:
@@ -101,6 +104,11 @@ def anni_di_lavoro(caso: Caso, fino_al: date) -> list[AnnoLavoro]:
             a = min(fine, date(anno, 12, 31))
             frazione = ((a - da).days + 1) / _giorni_nell_anno(anno)
             imponibile = caso.retribuzione_annua_futura * frazione
+            if massimale is not None:
+                # il massimale vale per tutto l'anno: la parte futura riempie solo quello
+                # che resta dopo le retribuzioni già nell'estratto per lo stesso anno
+                gia = sum(x.imponibile for x in anni.values() if x.anno == anno)
+                imponibile = min(imponibile, max(massimale(anno) - gia, 0))
             settimane = caso.settimane_annue_future * frazione
             # il lavoro futuro è nella gestione del caso, con l'aliquota futura se indicata
             chiave = (anno, caso.gestione, caso.aliquota_futura)
@@ -158,7 +166,27 @@ def calcola_contributivo(
     anni_ipotizzati: set[int] = set()
     anni_da_verificare: set[int] = set()
     righe: list[RigaMontante] = []
-    for a in anni_di_lavoro(caso, decorrenza - timedelta(days=1)):
+    # Massimale contributivo (art. 2, c. 18, L. 335/1995): per contributivi puri, optanti
+    # e computo, la retribuzione futura ipotizzata oltre il massimale non conta. Le
+    # retribuzioni già nell'estratto restano come sono: lì l'INPS l'ha già applicato.
+    def massimale(anno: int) -> float:
+        valore = normativa.massimale_contributivo(anno, ipotesi.inflazione_futura, avvisi)
+        if caso.retribuzione_annua_futura > valore * 0.5:  # segnalato solo se può incidere
+            avvisi.aggiungi_anno(
+                "oltre_massimale", anno,
+                "Retribuzione ipotizzata del {anni} ridotta al massimale contributivo (art. 2, c. 18, L. 335/1995).",
+                "Retribuzioni ipotizzate degli anni {anni} ridotte al massimale contributivo (art. 2, c. 18, L. 335/1995).",
+            )
+            if caso.computo_gs and not caso.contributivo_puro:
+                # circ. INPS 184/2015 e 6/2020: il computo segue le condizioni dell'opzione,
+                # ma nessuna fonte dice in modo esplicito che vale anche il massimale
+                avvisi.aggiungi(
+                    "Computo: massimale contributivo applicato come per l'opzione (circ. INPS 184/2015); "
+                    "nessuna fonte lo dice in modo esplicito, da verificare.",
+                )
+        return valore
+
+    for a in anni_di_lavoro(caso, decorrenza - timedelta(days=1), massimale if caso.calcolo_contributivo else None):
         prima_del_1996 = a.anno < 1996
         if a.anno > anno_d:
             continue
@@ -170,7 +198,8 @@ def calcola_contributivo(
         if not prima_del_1996 and a.anno < dal_anno:
             continue
         aliquota = a.aliquota if a.aliquota is not None else normativa.aliquota_computo(a.gestione, a.anno)
-        contributi = a.imponibile * aliquota / 100
+        imponibile = a.imponibile
+        contributi = imponibile * aliquota / 100
         if prima_del_1996:
             rapporto = normativa.rapporto_quota_b_al_1995(a.anno)
             if rapporto is None:
@@ -184,7 +213,7 @@ def calcola_contributivo(
             fattore = fattore_capitalizzazione(1996, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
         else:
             fattore = fattore_capitalizzazione(a.anno, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
-        righe.append(RigaMontante(a.anno, a.gestione, a.imponibile, aliquota, contributi, fattore, contributi * fattore, a.stimato))
+        righe.append(RigaMontante(a.anno, a.gestione, imponibile, aliquota, contributi, fattore, contributi * fattore, a.stimato))
 
     percentuale = f"{ipotesi.tasso_capitalizzazione_futuro * 100:.2f}".replace(".", ",")
     for anno in anni_ipotizzati:

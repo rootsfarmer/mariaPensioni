@@ -117,6 +117,7 @@ class Normativa:
         imp = leggi("importi.toml")
         self._assegno_sociale = {int(k): v for k, v in imp["assegno_sociale"].items()}
         self._trattamento_minimo = {int(k): v for k, v in imp["trattamento_minimo"].items()}
+        self._massimale = {int(k): float(v["annuo"]) for k, v in imp["massimale_contributivo"].items()}
 
         riv = leggi("rivalutazione_retribuzioni.toml")
         self._rivalutazione_anno: int = riv["decorrenza"]
@@ -288,6 +289,24 @@ class Normativa:
 
     def trattamento_minimo(self, anno: int, avvisi: Avvisi) -> float:
         return self._importo_anno(self._trattamento_minimo, "del trattamento minimo", anno, avvisi)
+
+    def massimale_contributivo(self, anno: int, inflazione: float, avvisi: Avvisi) -> float:
+        """Massimale annuo della base contributiva (art. 2, c. 18, L. 335/1995).
+
+        Per gli anni dopo l'ultimo in tabella si prolunga con l'inflazione ipotizzata
+        (il massimale si rivaluta ogni anno con l'indice ISTAT dei prezzi), e lo si segnala.
+        """
+        if anno in self._massimale:
+            return self._massimale[anno]
+        ultimo = max(self._massimale)
+        if anno < ultimo:
+            return self._massimale[min(self._massimale, key=lambda a: abs(a - anno))]
+        avvisi.aggiungi_anno(
+            "massimale_futuro", anno,
+            f"Massimale contributivo del {{anni}} non ancora pubblicato: prolungato quello del {ultimo} con l'inflazione ipotizzata.",
+            f"Massimale contributivo degli anni {{anni}} non ancora pubblicato: prolungato quello del {ultimo} con l'inflazione ipotizzata.",
+        )
+        return self._massimale[ultimo] * (1 + inflazione) ** (anno - ultimo)
 
     # --- rendimenti delle quote A e B -----------------------------------------------------
 

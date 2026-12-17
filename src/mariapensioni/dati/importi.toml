@@ -2,7 +2,7 @@
 # Aggiornare a gennaio (decreto di perequazione, circolare INPS sul rinnovo delle pensioni).
 # Per gli anni non presenti il programma usa l'ultimo anno disponibile e lo segnala.
 
-aggiornato = 2026-11-06
+aggiornato = 2026-12-17
 
 [assegno_sociale]
 2025 = { mensile = 538.69, fonte = "perequazione definitiva 2025 (+0,80%)" }
@@ -11,3 +11,9 @@ aggiornato = 2026-11-06
 [trattamento_minimo]
 2025 = { mensile = 603.40, fonte = "perequazione definitiva 2025 (+0,80%)" }
 2026 = { mensile = 611.85, fonte = "DM 13/11/2026, perequazione definitiva 2026 (+1,40%)" }
+
+# Massimale annuo della base contributiva e pensionabile (art. 2, c. 18, L. 335/1995):
+# vale per chi è iscritto dopo il 31/12/1995 e per chi opta per il contributivo.
+# Le retribuzioni oltre il massimale non danno contributi né pensione. Euro annui.
+[massimale_contributivo]
+2026 = { annuo = 122295.00, fonte = "circ. INPS 6 del 30/01/2026, par. 6" }

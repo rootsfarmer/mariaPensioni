@@ -337,3 +337,42 @@ def test_altre_gestioni_cumulo_e_totalizzazione():
     assert "Cumulo, totalizzazione, ricongiunzione" in titoli_verifiche(r)
     r = simula(caso_base(altre_gestioni=None), ELABORAZIONE)
     assert "Contributi in altre gestioni" in titoli_verifiche(r)
+
+
+def test_massimale_contributivo_sulle_retribuzioni_future():
+    # Contributivo puro (primo contributo 2000) che guadagna 200.000 € l'anno: negli anni
+    # interi conta solo il massimale (122.295 € nel 2026, circ. INPS 6/2026); il massimale
+    # è annuo, quindi negli anni lavorati solo in parte il taglio può non scattare.
+    from mariapensioni.avvisi import Avvisi
+    from mariapensioni.contributivo import calcola_contributivo
+    from mariapensioni.normativa import Normativa
+    caso = caso_base(primo_contributo=date(2000, 1, 1), data_riferimento=date(2025, 12, 31),
+                     settimane_totali=1400, retribuzione_annua_futura=200000)
+    avvisi = Avvisi()
+    calcolo = calcola_contributivo(caso, date(2028, 1, 1), Normativa(), ELABORAZIONE, avvisi)
+    riga_2026 = next(r for r in calcolo.righe if r.anno == 2026)
+    assert riga_2026.imponibile == pytest.approx(122295)
+    assert any("massimale contributivo" in a for a in avvisi)
+
+
+def test_massimale_anno_con_estratto_e_ipotesi():
+    # Estratto al 30/06/2026 con 100.000 € già nel 2026 e 200.000 € l'anno ipotizzati:
+    # nel 2026 il totale si ferma al massimale (122.295 €), non 100.000 + 100.000.
+    from mariapensioni.contributivo import anni_di_lavoro
+    caso = caso_base(
+        primo_contributo=date(2000, 1, 1), data_riferimento=date(2026, 6, 30),
+        retribuzione_annua_futura=200000,
+        retribuzioni=[AnnoRetributivo(anno=2026, imponibile=100000, settimane=26)],
+    )
+    anni = anni_di_lavoro(caso, date(2026, 12, 31), massimale=lambda anno: 122295)
+    assert sum(a.imponibile for a in anni if a.anno == 2026) == pytest.approx(122295)
+
+
+def test_massimale_anno_parziale_per_cessazione():
+    # Cessa il 30/06/2027 con 200.000 € l'anno: nel 2027 lavora mezzo anno e
+    # guadagna circa 99.000 €, sotto il massimale: nessun taglio.
+    from mariapensioni.contributivo import anni_di_lavoro
+    caso = caso_base(primo_contributo=date(2000, 1, 1), data_cessazione=date(2027, 6, 30),
+                     retribuzione_annua_futura=200000)
+    anni = anni_di_lavoro(caso, date(2027, 12, 31), massimale=lambda anno: 122295)
+    assert sum(a.imponibile for a in anni if a.anno == 2027) == pytest.approx(200000 * 181 / 365)

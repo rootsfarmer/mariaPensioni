@@ -152,3 +152,18 @@ def test_computo_senza_gestione_separata_non_si_propone():
 def test_esempio_misto_con_computo():
     risultato = simula(leggi_caso("esempi/misto_con_computo.toml"), ELABORAZIONE)
     assert risultato.esiti_computo
+
+
+def test_massimale_nel_computo_segnalato_da_verificare():
+    # Con il computo il massimale si applica come per l'opzione, ma il resoconto avvisa
+    # che nessuna fonte INPS lo dice in modo esplicito.
+    from datetime import date
+    from mariapensioni.avvisi import Avvisi
+    from mariapensioni.contributivo import calcola_contributivo
+    from mariapensioni.modelli import Ipotesi
+    from mariapensioni.normativa import Normativa
+    from tests.test_calcolo import caso_base
+    caso = caso_base(primo_contributo=date(1990, 1, 1), computo_gs=True, retribuzione_annua_futura=200000)
+    avvisi = Avvisi()
+    calcola_contributivo(caso, date(2028, 1, 1), Normativa(), Ipotesi(data_elaborazione=date(2026, 12, 17)), avvisi)
+    assert any("da verificare" in a and "Computo" in a for a in avvisi)
