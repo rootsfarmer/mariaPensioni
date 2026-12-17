@@ -16,6 +16,7 @@ from .input_caso import leggi_caso
 from .modelli import Ipotesi
 from .report_testo import LINK_DONAZIONI, resoconto_json, resoconto_testo
 from .simulazione import simula
+from .sintesi import sintesi_json
 
 
 def _crea_parser() -> argparse.ArgumentParser:
@@ -39,6 +40,10 @@ def _crea_parser() -> argparse.ArgumentParser:
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
     calcola.add_argument("--json", action="store_true", help="risultato in formato JSON")
     calcola.add_argument("--dettaglio", action="store_true", help="mostra il montante anno per anno")
+    calcola.add_argument(
+        "--sintesi", action="store_true",
+        help="risultato in JSON compatto, solo l'essenziale (per un'IA: pochi token)",
+    )
     calcola.add_argument(
         "--anonimo", action="store_true",
         help="toglie nome e date di nascita dal risultato (es. per darlo a un'IA o a un collega)",
@@ -102,7 +107,12 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if args.anonimo:
             risultato = anonimizza(risultato)
-        print(resoconto_json(risultato) if args.json else resoconto_testo(risultato, dettaglio=args.dettaglio))
+        if args.sintesi:
+            print(sintesi_json(risultato))
+        elif args.json:
+            print(resoconto_json(risultato))
+        else:
+            print(resoconto_testo(risultato, dettaglio=args.dettaglio))
     return 0
 
 

@@ -65,6 +65,19 @@ e le date di maturazione compaiono solo come mese e anno (dal giorno si risalire
 compleanno). Restano età, contributi e importi. È la forma da usare quando il risultato
 va dato a un'IA o a chi non deve sapere chi è l'assistito.
 
+### Uso da parte di un'IA
+
+- `--sintesi`: JSON compatto con solo l'essenziale (circa 9 volte più corto del JSON completo),
+  così un'IA spende pochi token. Da usare insieme ad `--anonimo`.
+- Server MCP: un'IA collegata (Claude o altre) chiama lo strumento `calcola_pensione` con il
+  percorso di un caso o di un estratto XML. Il calcolo avviene sul computer; il risultato è
+  **anonimo in modo predefinito**. Installazione e avvio:
+
+```
+pip install -e ".[mcp]"
+claude mcp add mariapensioni -- mariapensioni-mcp   # esempio per Claude Code
+```
+
 Il caso si descrive in un file di testo: vedi i modelli commentati nella cartella [esempi](esempi).
 In alternativa si parte dall'estratto conto contributivo in XML scaricato dal sito INPS:
 `importa` crea il file del caso, da controllare e completare (figli, servizio militare, lavoro futuro).

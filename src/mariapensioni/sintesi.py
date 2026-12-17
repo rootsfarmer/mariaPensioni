@@ -1,0 +1,61 @@
+"""Sintesi compatta del risultato, pensata per un'IA: poche parole, solo l'essenziale.
+
+Il JSON completo (--json) riporta tutto, anche il montante anno per anno: per un caso
+misto sono circa 30.000 caratteri. La sintesi ne usa una piccola parte, così un'IA che
+usa il programma spende pochi token. Per i dettagli resta il JSON completo.
+"""
+
+from __future__ import annotations
+
+import json
+
+from . import __version__
+from .simulazione import Risultato
+
+
+def _data(d) -> str | None:
+    return d.isoformat() if d else None
+
+
+def sintesi(r: Risultato) -> dict:
+    c = r.caso
+    esiti = []
+    for e in r.esiti:
+        voce = {"pensione": e.nome, "esito": e.esito}
+        if e.applicabile and e.esito != "non applicabile":
+            voce["requisiti"] = f"età {e.requisito_eta}; contributi {e.requisito_contributi}"
+        if e.data_maturazione:
+            # nel risultato anonimo la maturazione è già ridotta a mese e anno
+            voce["maturazione"] = e.data_maturazione.strftime("%Y-%m") if r.anonimo else _data(e.data_maturazione)
+            voce["decorrenza"] = _data(e.decorrenza)
+        if e.importo_mensile is not None:
+            voce["lordo_mensile_13"] = round(e.importo_mensile, 2)
+        if e.importo_opzione is not None:
+            voce["con_opzione_contributiva"] = round(e.importo_opzione, 2)
+        if e.note:
+            voce["note"] = e.note
+        esiti.append(voce)
+    return {
+        "programma": f"mariaPensioni {__version__}",
+        "anonimo": r.anonimo,
+        "data_elaborazione": _data(r.ipotesi.data_elaborazione),
+        "posizione": {
+            "sesso": c.sesso,
+            "eta_mesi": r.eta_alla_elaborazione_mesi,
+            "gestione": c.gestione,
+            "sistema": c.sistema,
+            "primo_contributo": _data(c.primo_contributo),
+            "settimane": round(c.settimane_totali),
+            "di_cui_figurative": round(c.settimane_figurative),
+            "altre_gestioni": c.altre_gestioni or [],
+        },
+        "esiti": esiti,
+        "verifiche": [f"{'DOMANDA: ' if v.domanda else ''}{v.titolo}: {v.testo}" for v in r.verifiche],
+        "ipotesi_e_limiti": r.avvisi,
+        "avvertenza": r.avvertenza,
+    }
+
+
+def sintesi_json(r: Risultato) -> str:
+    # compatto: niente rientri né spazi inutili
+    return json.dumps(sintesi(r), ensure_ascii=False, separators=(",", ":"))
