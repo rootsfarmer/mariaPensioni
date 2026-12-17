@@ -249,13 +249,23 @@ def test_anticipata_con_finestra_di_tre_mesi():
     assert a.decorrenza == date(2027, 3, 1)
 
 
-def test_anticipata_esclude_la_naspi():
-    # 2.227 settimane, ma 30 sono NASpI: per l'anticipata ne restano 2.197; servono più mesi.
+def test_anticipata_conta_la_naspi():
+    # 2.227 settimane di cui 30 di NASpI: per i 42 anni e 10 mesi contano tutte, come negli
+    # ECOCERT dell'INPS; i 35 anni effettivi ci sono comunque. Stessa data senza NASpI.
     r = simula(
         caso_base(settimane_totali=2227, settimane_figurative=30, settimane_figurative_disoccupazione=30),
         ELABORAZIONE,
     )
-    assert esito(r, "anticipata").data_maturazione > date(2027, 1, 1)
+    assert esito(r, "anticipata").data_maturazione == date(2026, 11, 30)
+
+
+def test_anticipata_naspi_fuori_dai_35_anni_effettivi():
+    # Se la NASpI serve a raggiungere i 35 anni effettivi, la data si sposta.
+    r = simula(
+        caso_base(settimane_totali=2227, settimane_figurative=600, settimane_figurative_disoccupazione=600),
+        ELABORAZIONE,
+    )
+    assert esito(r, "anticipata").data_maturazione > date(2026, 11, 30)
 
 
 def test_cessazione_senza_contributi_sufficienti():

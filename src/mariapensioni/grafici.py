@@ -75,14 +75,14 @@ def grafici_situazione(r) -> list[str]:
     if con_requisito:
         a(f"  Verso i requisiti contributivi ({c.gestione}, settimane al {c.data_riferimento.strftime('%d/%m/%Y')})")
         for e in con_requisito:
-            # settimane che contano per questa pensione: per l'anticipata senza la NASpI
+            # settimane che contano per questa pensione (es. le contributive senza figurativi)
             utili = e.settimane_utili if e.settimane_utili is not None else c.settimane_totali
             fatto = min(utili, e.requisito_settimane)
             percentuale = utili / e.requisito_settimane * 100
             manca = e.requisito_settimane - utili
             esito = "raggiunto" if manca <= 0 else f"mancano {_numero(manca)}"
             escluse = c.settimane_totali - utili
-            nota = f" (senza {_numero(escluse)} NASpI)" if escluse >= 1 else ""
+            nota = f" (senza {_numero(escluse)} figurative)" if escluse >= 1 else ""
             a(f"  {e.nome[:32]:<32} {_barra([(LAVORO, fatto)], e.requisito_settimane, 30)}"
               f" {min(percentuale, 100):3.0f}%  {_numero(utili)}/{_numero(e.requisito_settimane)}"
               f"  {esito}{nota}")

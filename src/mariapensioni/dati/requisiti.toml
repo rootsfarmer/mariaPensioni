@@ -76,10 +76,12 @@ fonte = "adeguamento alla speranza di vita 2028 (circ. INPS 28/2026)"
 nome = "Pensione anticipata ordinaria"
 norma = "art. 24, c. 10, DL 201/2011; art. 15 DL 4/2019"
 finestra_mesi = 3
-contributi_considerati = "esclusa_disoccupazione"
+# Tutta la contribuzione, NASpI compresa: così la conta l'INPS negli ECOCERT per l'anticipata
+# (colonna "diritto" delle righe NASpI/ASpI). La NASpI resta fuori solo dai 35 anni effettivi.
+contributi_considerati = "totali"
 contributi_effettivi_minimi = "35a"
 note = [
-    "Qualsiasi età. La contribuzione figurativa per disoccupazione (NASpI) non è utile al diritto.",
+    "Qualsiasi età. Per i 42 anni e 10 mesi (41 e 10 le donne) conta tutta la contribuzione, compresa la NASpI (circ. INPS 35/2012).",
     "Servono 35 anni al netto della figurativa per malattia e disoccupazione (orientamento INPS; contra Cass. 24916/2024).",
 ]
 

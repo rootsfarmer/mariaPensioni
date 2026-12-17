@@ -67,8 +67,8 @@ def settimane_utili(caso: Caso, criterio: str) -> float:
 
     - "totali": tutte le settimane (vecchiaia);
     - "effettivi": senza alcuna figurativa (prestazioni contributive);
-    - "esclusa_disoccupazione": senza NASpI/ASpI (anticipata ordinaria); la disoccupazione
-      agricola e la mobilità restano utili;
+    - "esclusa_disoccupazione": senza NASpI/ASpI (oggi non usato da nessuna prestazione:
+      l'anticipata conta anche la NASpI, che resta fuori solo dai 35 anni effettivi);
     - "esclusa_disoccupazione_malattia": senza alcuna disoccupazione né malattia
       (i 35 anni di contribuzione effettiva dell'anticipata).
     """
@@ -387,7 +387,7 @@ def verifica_prestazione(
         esito="",
         # note generali e, per la vecchiaia, quella su dipendenti o autonomi
         note=list(prestazione.note) + _note_per_tipo(prestazione, normativa.tipo_gestione(caso.gestione)),
-        # settimane che contano per QUESTA pensione (es. l'anticipata esclude la NASpI)
+        # settimane che contano per QUESTA pensione (es. le contributive senza figurativi)
         settimane_utili=settimane_utili(caso, prestazione.contributi_considerati),
     )
 

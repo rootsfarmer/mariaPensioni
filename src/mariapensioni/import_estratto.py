@@ -13,8 +13,8 @@ Come si conta, in breve:
   solo con cumulo, totalizzazione, ricongiunzione o convenzioni internazionali;
 - le figurative si riconoscono dalla descrizione (malattia, cassa integrazione, maternità,
   servizio militare, disoccupazione); per la disoccupazione decide la nota "O" dell'INPS:
-  con la nota (NASpI, ASpI...) non vale per l'anticipata, senza (disoccupazione agricola,
-  mobilità) vale, ma non entra nei 35 anni di contribuzione effettiva.
+  con la nota (NASpI, ASpI...) o senza (disoccupazione agricola, mobilità) vale per
+  l'anticipata, ma non entra nei 35 anni di contribuzione effettiva.
 
 Il codice fiscale e l'indirizzo NON vengono letti: non servono al calcolo.
 """
@@ -67,9 +67,10 @@ class RigaEstratto:
         se è contribuzione effettiva.
 
         "disoccupazione" = righe con la nota "O" dell'INPS ("non utile per la pensione di
-        anzianità": NASpI, ASpI, mini-ASpI...), escluse dall'anticipata.
-        "altra_disoccupazione" = disoccupazione agricola, mobilità e simili: utili per
-        l'anticipata, ma non per i 35 anni di contribuzione effettiva.
+        anzianità", cioè per i vecchi 35 anni: NASpI, ASpI, mini-ASpI...).
+        "altra_disoccupazione" = disoccupazione agricola, mobilità e simili.
+        Entrambe contano per l'anticipata (lo mostrano gli ECOCERT dell'INPS), ma non per
+        i 35 anni di contribuzione effettiva.
         """
         testo = self.descrizione.lower().replace("'", "")
         if "O" in self.note:
