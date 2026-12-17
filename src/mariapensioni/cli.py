@@ -48,6 +48,11 @@ def _crea_parser() -> argparse.ArgumentParser:
         help="tasso annuo di capitalizzazione ipotizzato per gli anni non pubblicati, in %% (predefinito 3,0)",
     )
     calcola.add_argument(
+        "--inflazione", type=float, default=1.5,
+        help="inflazione annua ipotizzata per rivalutare le retribuzioni delle quote A e B "
+        "e prolungare il tetto pensionabile, per le decorrenze non ancora in tabella, in %% (predefinito 1,5)",
+    )
+    calcola.add_argument(
         "--data-elaborazione", type=date.fromisoformat, default=None,
         help="data di elaborazione AAAA-MM-GG (predefinita: oggi)",
     )
@@ -84,7 +89,10 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, TypeError) as errore:
             print(f"Errore nel file del caso: {errore}", file=sys.stderr)
             return 2
-        ipotesi = Ipotesi(tasso_capitalizzazione_futuro=args.tasso_futuro / 100)
+        ipotesi = Ipotesi(
+            tasso_capitalizzazione_futuro=args.tasso_futuro / 100,
+            inflazione_futura=args.inflazione / 100,
+        )
         if args.data_elaborazione:
             ipotesi.data_elaborazione = args.data_elaborazione
         try:

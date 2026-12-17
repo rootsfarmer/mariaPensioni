@@ -42,3 +42,22 @@ def test_donazioni_solo_nell_aiuto(capsys):
 
 def test_file_inesistente(capsys):
     assert main(["calcola", "non_esiste.toml"]) == 2
+
+
+def test_inflazione_predefinita(capsys):
+    # Senza --inflazione resta l'1,5% annuo delle ipotesi: il risultato non cambia.
+    assert main(["calcola", str(ESEMPI / "sistema_misto.toml"), "--data-elaborazione", "2026-12-17"]) == 0
+    uscita = capsys.readouterr().out
+    assert "del 1,50% annuo" in uscita  # la riga del resoconto va a capo prima di "del"
+    assert "Importo lordo mensile (13 mensilità): 2.111,13 €" in uscita
+
+
+def test_inflazione_dalla_riga_di_comando(capsys):
+    # L'opzione --inflazione è in percentuale, come --tasso-futuro: 3 vuol dire 3%.
+    # Esempio misto con decorrenza 2029: cambia la rivalutazione delle quote A e B.
+    assert main(
+        ["calcola", str(ESEMPI / "sistema_misto.toml"), "--inflazione", "3", "--data-elaborazione", "2026-12-17"]
+    ) == 0
+    uscita = capsys.readouterr().out
+    assert "del 3,00% annuo" in uscita
+    assert "Importo lordo mensile (13 mensilità): 2.132,64 €" in uscita
