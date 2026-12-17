@@ -55,12 +55,13 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 - Il responsabile del progetto è indicato in `AUTORI.md` e nei file di copyright.
 - Su GitHub il ramo principale è protetto: nessuna modifica entra senza approvazione
   del responsabile (file `.github/CODEOWNERS`).
-- Modelli di issue: errore di calcolo (con norma), tabella da aggiornare, nuova funzione.
+- Modelli di issue: errore di calcolo (con norma), tabella da aggiornare, nuova funzione,
+  uso del programma (chi lo usa lo segnala volontariamente).
 - `publiccode.yml` per il catalogo di Developers Italia.
 
 ## Privacy e aspetti legali
 
-- Nessun dato inviato in rete; archivio solo locale.
+- Nessun dato inviato in rete, neppure statistiche d'uso; archivio solo locale.
 - Nel repository solo dati inventati o anonimizzati.
 - Nessun materiale di prodotti commerciali (manuali, schermate, tabelle).
 - Nessun dato di assistiti, nessuna conversazione o corrispondenza: un test automatico

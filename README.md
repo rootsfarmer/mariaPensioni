@@ -31,6 +31,11 @@ pip install -e .
 
 ## Uso
 
+Su Windows basta un doppio clic su `avvia_mariapensioni.bat`: mostra il calcolo di un caso di
+esempio. Trascinando sul file un estratto conto INPS in XML, o il file .toml di un caso, calcola quello.
+
+Dalla riga di comando:
+
 ```
 mariapensioni calcola esempi/contributivo_puro.toml
 mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante anno per anno
@@ -61,6 +66,13 @@ Gli estratti dei propri assistiti vanno tenuti fuori dalla cartella del progetto
 
 Le norme non sono scritte nel codice ma nelle tabelle: per aggiornare un requisito o un coefficiente
 basta modificare un file di testo e indicare la fonte.
+
+## Chi usa mariaPensioni
+
+Il programma non raccoglie dati e non si collega a internet: chi lo usa si sa solo se lo dice.
+Patronati, CAF, studi e privati che lo usano possono segnalarlo con il modulo
+[Uso mariaPensioni](https://github.com/rootsfarmer/mariaPensioni/issues/new?template=uso_mariapensioni.yml):
+serve a capire a chi è utile e cosa migliorare per primo.
 
 ## Contribuire
 

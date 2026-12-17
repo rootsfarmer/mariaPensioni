@@ -1,0 +1,42 @@
+name: Uso mariaPensioni
+description: Segnalare che si usa il programma, per capire a chi serve e cosa migliorare per primo.
+title: "Uso mariaPensioni"
+labels: ["utilizzatore"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        mariaPensioni non raccoglie dati e non si collega a internet: chi lo usa si sa solo
+        se lo segnala qui. È obbligatorio solo il primo campo.
+
+        **Non inserire dati di assistiti** (nomi, codici fiscali, estratti conto): questa
+        pagina è visibile a tutti.
+  - type: dropdown
+    id: chi
+    attributes:
+      label: Chi usa il programma
+      options:
+        - Patronato
+        - CAF
+        - Consulente del lavoro o studio professionale
+        - Sindacato o associazione
+        - Uso personale
+        - Altro
+    validations:
+      required: true
+  - type: input
+    id: ufficio
+    attributes:
+      label: Ufficio, sede o città
+      description: Facoltativo.
+  - type: textarea
+    id: uso
+    attributes:
+      label: Per cosa si usa e cosa migliorare
+      description: Facoltativo. Ad esempio le prestazioni o le gestioni che servono di più.
+  - type: checkboxes
+    id: elenco
+    attributes:
+      label: Elenco degli utilizzatori
+      options:
+        - label: Si può citare questo ufficio nell'elenco "Chi usa mariaPensioni" del README.
