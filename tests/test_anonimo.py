@@ -39,6 +39,18 @@ def test_json_anonimo(capsys):
         assert vietato not in testo
 
 
+def test_date_di_legge_restano_intere():
+    from mariapensioni.anonimo import senza_giorno
+
+    # nato il 20: si toglie il giorno del compleanno, non le date di legge
+    assert senza_giorno("matura il 20/07/2029, primo contributo dopo il 31/12/1995", 20) == (
+        "matura il 07/2029, primo contributo dopo il 31/12/1995"
+    )
+    # nato il 31: a giugno compie gli anni il 30
+    assert senza_giorno("matura il 30/06/2029", 31) == "matura il 06/2029"
+    assert senza_giorno("matura il 30/06/2029", 15) == "matura il 30/06/2029"
+
+
 def test_senza_opzione_i_dati_restano(capsys):
     # Senza --anonimo il resoconto per l'operatore resta completo.
     assert main(["calcola", str(ESEMPIO), *DATA]) == 0
