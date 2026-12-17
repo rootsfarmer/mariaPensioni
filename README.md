@@ -5,13 +5,27 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 
 > Le simulazioni sono indicative. Requisiti e importi definitivi sono stabiliti dall'INPS.
 
-## Cosa fa (versione 0.1)
+## Cosa fa (versione 0.2)
 
 - Verifica il diritto per vecchiaia, vecchiaia contributiva (71 anni), anticipata ordinaria e
   anticipata contributiva (64 anni), con i requisiti 2026, 2027 e 2028.
 - Calcola data di maturazione, finestra e decorrenza.
+- Mostra la situazione contributiva con grafici in testo: settimane per gestione, quanto manca
+  ai requisiti di ogni pensione e contributi anno per anno, con gli anni vuoti in evidenza.
 - Calcola l'importo per chi ha il primo contributo dopo il 1995 (sistema contributivo),
   con il montante anno per anno.
+- Calcola l'importo anche per chi ha contributi prima del 1996: sistema misto (meno di 18 anni
+  al 31/12/1995) o retributivo (almeno 18 anni), con le quote retributive A e B e la quota
+  contributiva C. La parte di retribuzione sopra il tetto pensionabile rende meno.
+- Per chi ha contributi prima del 1996 confronta l'importo con quello dell'opzione per il
+  calcolo contributivo.
+- Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
+  di 4 mesi per figlio oppure coefficiente di trasformazione di un'età superiore.
+- Segnala quando l'importo è sotto il trattamento minimo, per verificare l'integrazione al
+  minimo in base ai redditi, e quando il vincolo dei 35 anni di contribuzione effettiva
+  sposta la data dell'anticipata (mostra anche la data senza quel vincolo).
+- Legge l'estratto conto contributivo INPS in formato XML, per creare il file del caso o
+  per calcolare direttamente.
 - Elenca le **verifiche da fare** e le domande da porre all'assistito (figli e maternità,
   servizio militare, altre gestioni, convenienza del sistema di calcolo).
 - Mostra sempre le ipotesi usate e la data di aggiornamento delle tabelle normative.
