@@ -337,9 +337,9 @@ class Normativa:
     def gestioni_supportate(self) -> list[str]:
         return list(self._gestioni)
 
-    def autonomi(self, gestione: str) -> bool:
-        """True per artigiani e commercianti (lavoratori autonomi)."""
-        return self._gestioni[gestione].get("tipo") == "autonomi"
+    def tipo_gestione(self, gestione: str) -> str:
+        """"dipendenti", "autonomi" (artigiani, commercianti) o "parasubordinati" (Gestione Separata)."""
+        return self._gestioni[gestione].get("tipo", "dipendenti")
 
     def settimane_media(self, gestione: str, quota: str, avvisi: Avvisi) -> int:
         """Settimane per la retribuzione media della quota "A" o "B" nella gestione.
@@ -362,6 +362,11 @@ class Normativa:
         if gestione not in self._aliquote:
             raise ValueError(f"Gestione non ancora supportata: {gestione}")
         validi = [p for p in self._aliquote[gestione] if p["dal"] <= anno]
+        if not self._aliquote[gestione]:
+            raise ValueError(
+                f"{self._gestioni[gestione]['nome']}: manca l'aliquota del {anno}. Indicarla nelle "
+                "retribuzioni (campo aliquota) e, per i contributi futuri, in aliquota_futura."
+            )
         if not validi:
             raise ValueError(f"Nessuna aliquota {gestione} per l'anno {anno}")
         return float(validi[-1]["aliquota"])

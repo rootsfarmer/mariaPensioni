@@ -14,6 +14,8 @@ _CAMPI_CASO = {
     "altre_gestioni", "retribuzione_annua_futura", "settimane_al_1992", "settimane_al_1995",
     "settimane_al_2011",
     "settimane_annue_future", "data_cessazione",
+    # Gestione Separata e computo (versione 0.3)
+    "aliquota_futura", "settimane_gestione_separata", "computo_gs",
 }
 
 
@@ -42,6 +44,7 @@ def caso_da_dizionario(dati: dict) -> Caso:
             imponibile=float(r["imponibile"]),
             settimane=float(r.get("settimane", 52)),
             aliquota=r.get("aliquota"),
+            gestione=r.get("gestione"),
         )
         for r in dati.get("retribuzioni", [])
     ]

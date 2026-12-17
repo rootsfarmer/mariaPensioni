@@ -5,7 +5,7 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 
 > Le simulazioni sono indicative. Requisiti e importi definitivi sono stabiliti dall'INPS.
 
-## Cosa fa (versione 0.2)
+## Cosa fa (versione 0.3)
 
 - Verifica il diritto per vecchiaia, vecchiaia contributiva (71 anni), anticipata ordinaria e
   anticipata contributiva (64 anni), con i requisiti 2026, 2027 e 2028.
@@ -19,6 +19,13 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   contributiva C. La parte di retribuzione sopra il tetto pensionabile rende meno.
 - Per chi ha contributi prima del 1996 confronta l'importo con quello dell'opzione per il
   calcolo contributivo.
+- Gestioni: lavoratori dipendenti (FPLD), artigiani, commercianti e Gestione Separata.
+  Per artigiani e commercianti usa le loro aliquote e le medie dei redditi degli autonomi
+  (quota A sugli ultimi 10 anni, quota B sugli ultimi 15); nella Gestione Separata l'aliquota
+  si copia dall'estratto, anno per anno.
+- Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le
+  condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
+  computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
 - Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
   di 4 mesi per figlio oppure coefficiente di trasformazione di un'età superiore.
 - Segnala quando l'importo è sotto il trattamento minimo, per verificare l'integrazione al

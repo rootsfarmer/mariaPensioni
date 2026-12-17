@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from .avvisi import Avvisi
+from .computo import computo_pertinente, condizioni_mancanti
 from .date_utils import eta_in_mesi
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
@@ -31,6 +32,8 @@ class Risultato:
     avvertenza: str = AVVERTENZA
     eta_alla_elaborazione_mesi: int = 0  # età dell'assistito, in mesi compiuti
     anonimo: bool = False  # True: tolti nome e date di nascita (vedi anonimo.py)
+    # Gli stessi esiti con il computo nella Gestione Separata, quando è possibile (per confronto).
+    esiti_computo: list[EsitoPrestazione] = field(default_factory=list)
 
 
 def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | None = None) -> Risultato:
@@ -42,6 +45,12 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         raise ValueError(
             f"Gestione {caso.gestione} non ancora supportata: si calcolano "
             f"{', '.join(normativa.gestioni_supportate())}."
+        )
+    if caso.gestione == "GS" and not caso.contributivo_puro:
+        raise ValueError(
+            "Gestione Separata con contributi prima del 1996 (in altre gestioni): indicare come "
+            "gestione del caso quella dei contributi più vecchi; il computo nella Gestione Separata "
+            "il programma lo calcola da sé per il confronto."
         )
     if normativa.aliquote_da_verificare(caso.gestione):
         avvisi.aggiungi(
@@ -61,15 +70,29 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         )
 
     # 1. Per ogni prestazione: requisiti, data di maturazione, decorrenza, importo.
-    esiti = [
-        verifica_prestazione(caso, normativa.prestazioni[codice], normativa, ipotesi, avvisi)
-        for codice in ORDINE_PRESTAZIONI
-        if codice in normativa.prestazioni
-    ]
-    # 2. Segnala le anticipate che arriverebbero dopo la vecchiaia.
-    nota_superata_da_vecchiaia(esiti)
-    # 3. Domande da fare all'assistito e controlli da eseguire (solo quelli che servono).
+    esiti = _esiti(caso, normativa, ipotesi, avvisi)
+    # 2. Domande da fare all'assistito e controlli da eseguire (solo quelli che servono).
     verifiche = elenca_verifiche(caso, esiti)
+    # 3. Computo nella Gestione Separata: se è possibile, si rifà tutto il calcolo per confronto.
+    esiti_computo: list[EsitoPrestazione] = []
+    if computo_pertinente(caso) and not caso.computo_gs:
+        mancanti = condizioni_mancanti(caso)
+        if mancanti:
+            verifiche.append(Verifica(
+                "Computo nella Gestione Separata",
+                "Non possibile alla data dell'estratto: " + "; ".join(mancanti) + ".",
+                norma="art. 3 DM 282/1996",
+            ))
+        else:
+            esiti_computo = _esiti(replace(caso, computo_gs=True), normativa, ipotesi, avvisi)
+            verifiche.append(Verifica(
+                "Computo nella Gestione Separata",
+                "Possibile: il confronto è nella sezione del computo. Tutti i contributi si calcolano "
+                "con il contributivo e si accede anche alle pensioni a 64 e 71 anni; la scelta è "
+                "irrevocabile. Il calcolo senza computo comprende solo la gestione del caso: le altre "
+                "darebbero in più una quota con il cumulo o una pensione supplementare, non ancora calcolate.",
+                norma="art. 3 DM 282/1996; msg. INPS 219/2013, punto 7",
+            ))
     return Risultato(
         caso=caso,
         ipotesi=ipotesi,
@@ -78,4 +101,17 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         avvisi=avvisi.come_lista(),
         aggiornamenti_tabelle=normativa.aggiornamenti,
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
+        esiti_computo=esiti_computo,
     )
+
+
+def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi) -> list[EsitoPrestazione]:
+    """Verifica di tutte le prestazioni, nell'ordine del resoconto."""
+    esiti = [
+        verifica_prestazione(caso, normativa.prestazioni[codice], normativa, ipotesi, avvisi)
+        for codice in ORDINE_PRESTAZIONI
+        if codice in normativa.prestazioni
+    ]
+    # Segnala le anticipate che arriverebbero dopo la vecchiaia.
+    nota_superata_da_vecchiaia(esiti)
+    return esiti

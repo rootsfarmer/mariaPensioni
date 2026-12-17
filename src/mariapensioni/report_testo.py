@@ -43,40 +43,9 @@ def firma() -> str:
     return f"{NOME_PROGRAMMA} {__version__} — {DEDICA}"
 
 
-def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
-    c = r.caso
-    righe: list[str] = []
-    a = righe.append
-
-    a("=" * 72)
-    a(f"  {NOME_PROGRAMMA} {__version__}  ·  {DEDICA}")
-    a("=" * 72)
-    a("SIMULAZIONE PENSIONE" + (" — resoconto senza dati anagrafici" if r.anonimo else ""))
-    a(f"Data di elaborazione: {formatta_data(r.ipotesi.data_elaborazione)}")
-    a("")
-    a("POSIZIONE")
-    sesso = "uomo" if c.sesso == "M" else "donna"
-    eta = formatta_mesi(r.eta_alla_elaborazione_mesi)
-    if r.anonimo:
-        a(f"  Assistito: dati anagrafici omessi ({sesso}), {eta} alla data di elaborazione")
-    else:
-        a(f"  Assistito: {c.nome} ({sesso}), nato/a il {formatta_data(c.data_nascita)}, {eta}")
-    nome_gestione = c.gestione if c.gestione == "FPLD" else f"{NOMI_FONDI.get(c.gestione, c.gestione)} ({c.gestione})"
-    a(f"  Gestione: {nome_gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
-      f"    Sistema: {c.sistema}")
-    a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
-      f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")
-    if c.data_cessazione:
-        a(f"  Cessazione dell'attività ipotizzata: {formatta_data(c.data_cessazione)}")
-    elif c.settimane_annue_future <= 0:
-        a("  Nessun contributo ipotizzato dopo la data dell'estratto")
-    else:
-        a("  Attività lavorativa ipotizzata fino alla decorrenza della pensione")
-    a("")
-    # Prima dell'analisi, i grafici della situazione attuale (gestioni, requisiti, anni).
-    righe.extend(grafici_situazione(r))
-    a("VERIFICA DEL DIRITTO")
-    for e in r.esiti:
+def _scrivi_esiti(a, esiti, r: Risultato, dettaglio: bool) -> None:
+    """Scrive gli esiti delle prestazioni (requisiti, date, importo, quote, note)."""
+    for e in esiti:
         a(f"  {e.nome} — {e.esito.upper()}")
         a(f"    Norma: {e.norma}")
         if not e.applicabile:
@@ -112,9 +81,56 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
             a("      Anno   Imponibile     Aliq.   Contributi   Fattore    Rivalutati")
             for x in e.calcolo.righe:
                 a(f"      {x.anno}{'*' if x.stimato else ' '} {_numero(x.imponibile):>12} {_numero(x.aliquota):>7}"
-                  f" {_numero(x.contributi):>12} {x.fattore:9.6f} {_numero(x.rivalutati):>13}")
+                  f" {_numero(x.contributi):>12} {x.fattore:9.6f} {_numero(x.rivalutati):>13}"
+                  # con il computo si indica la gestione degli anni che vengono da un'altra
+                  f"{'  ' + x.gestione if x.gestione != r.caso.gestione else ''}")
             a("      (* anno con retribuzione futura ipotizzata)")
         a("")
+
+
+def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
+    c = r.caso
+    righe: list[str] = []
+    a = righe.append
+
+    a("=" * 72)
+    a(f"  {NOME_PROGRAMMA} {__version__}  ·  {DEDICA}")
+    a("=" * 72)
+    a("SIMULAZIONE PENSIONE" + (" — resoconto senza dati anagrafici" if r.anonimo else ""))
+    a(f"Data di elaborazione: {formatta_data(r.ipotesi.data_elaborazione)}")
+    a("")
+    a("POSIZIONE")
+    sesso = "uomo" if c.sesso == "M" else "donna"
+    eta = formatta_mesi(r.eta_alla_elaborazione_mesi)
+    if r.anonimo:
+        a(f"  Assistito: dati anagrafici omessi ({sesso}), {eta} alla data di elaborazione")
+    else:
+        a(f"  Assistito: {c.nome} ({sesso}), nato/a il {formatta_data(c.data_nascita)}, {eta}")
+    nome_gestione = c.gestione if c.gestione == "FPLD" else f"{NOMI_FONDI.get(c.gestione, c.gestione)} ({c.gestione})"
+    a(f"  Gestione: {nome_gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
+      f"    Sistema: {c.sistema}")
+    a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
+      f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")
+    if c.data_cessazione:
+        a(f"  Cessazione dell'attività ipotizzata: {formatta_data(c.data_cessazione)}")
+    elif c.settimane_annue_future <= 0:
+        a("  Nessun contributo ipotizzato dopo la data dell'estratto")
+    else:
+        a("  Attività lavorativa ipotizzata fino alla decorrenza della pensione")
+    a("")
+    # Prima dell'analisi, i grafici della situazione attuale (gestioni, requisiti, anni).
+    righe.extend(grafici_situazione(r))
+    a("VERIFICA DEL DIRITTO")
+    _scrivi_esiti(a, r.esiti, r, dettaglio)
+    if r.esiti_computo:
+        a("CON IL COMPUTO NELLA GESTIONE SEPARATA (confronto)")
+        a("  Tutti i contributi, anche delle altre gestioni, calcolati con il contributivo nella Gestione "
+          "Separata (art. 3 DM 282/1996). Scelta irrevocabile.")
+        a(f"  Attenzione: il calcolo qui sopra comprende solo la gestione {r.caso.gestione}. Senza computo i "
+          "contributi delle altre gestioni darebbero in più una quota con il cumulo o una pensione "
+          "supplementare, non ancora calcolate (versione 0.5): il confronto degli importi va fatto con cautela.")
+        a("")
+        _scrivi_esiti(a, r.esiti_computo, r, dettaglio)
     if r.verifiche:
         a("VERIFICHE DA FARE")
         for v in r.verifiche:
@@ -149,7 +165,7 @@ def resoconto_json(r: Risultato) -> str:
     dati.update(asdict(r))
     if r.anonimo:
         # solo anno e mese della maturazione: il giorno farebbe risalire alla data di nascita
-        for e in dati["esiti"]:
+        for e in dati["esiti"] + dati["esiti_computo"]:
             if e["data_maturazione"]:
                 e["data_maturazione"] = e["data_maturazione"].strftime("%Y-%m")
     return json.dumps(dati, default=_serializza, ensure_ascii=False, indent=2)

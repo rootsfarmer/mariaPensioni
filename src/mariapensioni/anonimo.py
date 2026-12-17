@@ -48,14 +48,23 @@ def anonimizza(r: Risultato) -> Risultato:
     """Copia del risultato senza dati anagrafici; il risultato originale non cambia."""
     g = r.caso.data_nascita.day
     caso = replace(r.caso, nome=None, data_nascita=None, date_nascita_figli=[])
-    esiti = [
-        replace(
-            e,
-            # si tiene solo il mese: il report e il JSON lo mostrano come "07/2029" e "2029-07"
-            data_maturazione=e.data_maturazione.replace(day=1) if e.data_maturazione else None,
-            note=[senza_giorno(n, g) for n in e.note],
-        )
-        for e in r.esiti
-    ]
+    def senza_compleanno(esiti):
+        return [
+            replace(
+                e,
+                # si tiene solo il mese: il report e il JSON lo mostrano come "07/2029" e "2029-07"
+                data_maturazione=e.data_maturazione.replace(day=1) if e.data_maturazione else None,
+                note=[senza_giorno(n, g) for n in e.note],
+            )
+            for e in esiti
+        ]
+
     verifiche = [replace(v, testo=senza_giorno(v.testo, g)) for v in r.verifiche]
-    return replace(r, caso=caso, esiti=esiti, verifiche=verifiche, anonimo=True)
+    return replace(
+        r,
+        caso=caso,
+        esiti=senza_compleanno(r.esiti),
+        esiti_computo=senza_compleanno(r.esiti_computo),
+        verifiche=verifiche,
+        anonimo=True,
+    )

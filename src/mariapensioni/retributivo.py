@@ -105,7 +105,8 @@ def calcola_quote(
         return None
 
     anno_d = decorrenza.year
-    anni = anni_di_lavoro(caso, decorrenza - timedelta(days=1))
+    # Solo gli anni della gestione del caso: le altre gestioni non hanno quote A e B qui.
+    anni = [a for a in anni_di_lavoro(caso, decorrenza - timedelta(days=1)) if a.gestione == caso.gestione]
 
     # Settimane delle due quote, entro il massimo di 40 anni.
     settimane_a = min(caso.settimane_al_1992, SETTIMANE_MASSIME)

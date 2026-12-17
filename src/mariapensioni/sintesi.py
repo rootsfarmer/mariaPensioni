@@ -17,10 +17,9 @@ def _data(d) -> str | None:
     return d.isoformat() if d else None
 
 
-def sintesi(r: Risultato) -> dict:
-    c = r.caso
+def _esiti(r: Risultato, esiti_risultato) -> list[dict]:
     esiti = []
-    for e in r.esiti:
+    for e in esiti_risultato:
         voce = {"pensione": e.nome, "esito": e.esito}
         if e.applicabile and e.esito != "non applicabile":
             voce["requisiti"] = f"età {e.requisito_eta}; contributi {e.requisito_contributi}"
@@ -35,7 +34,12 @@ def sintesi(r: Risultato) -> dict:
         if e.note:
             voce["note"] = e.note
         esiti.append(voce)
-    return {
+    return esiti
+
+
+def sintesi(r: Risultato) -> dict:
+    c = r.caso
+    dati = {
         "programma": f"mariaPensioni {__version__}",
         "anonimo": r.anonimo,
         "data_elaborazione": _data(r.ipotesi.data_elaborazione),
@@ -49,11 +53,15 @@ def sintesi(r: Risultato) -> dict:
             "di_cui_figurative": round(c.settimane_figurative),
             "altre_gestioni": c.altre_gestioni or [],
         },
-        "esiti": esiti,
+        "esiti": _esiti(r, r.esiti),
         "verifiche": [f"{'DOMANDA: ' if v.domanda else ''}{v.titolo}: {v.testo}" for v in r.verifiche],
         "ipotesi_e_limiti": r.avvisi,
         "avvertenza": r.avvertenza,
     }
+    if r.esiti_computo:
+        # stesse prestazioni con il computo nella Gestione Separata, per confronto
+        dati["con_computo_gestione_separata"] = _esiti(r, r.esiti_computo)
+    return dati
 
 
 def sintesi_json(r: Risultato) -> str:

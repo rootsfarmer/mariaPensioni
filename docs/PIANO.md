@@ -36,8 +36,8 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 |---|---|---|
 | 0.1 | Contributivo puro FPLD; diritto a vecchiaia, vecchiaia contributiva, anticipata, anticipata contributiva; verifiche (figli e maternità, servizio militare, altre gestioni, sistema di calcolo); riga di comando | fatta |
 | 0.2 | Sistema misto e retributivo (quote A e B); **benefici per le madri** nel contributivo (anticipo di 4 mesi per figlio o coefficiente maggiorato, entrambi calcolati); **confronto misto / opzione contributiva**; rendimenti ridotti sopra il tetto; nota sull'integrazione al minimo | fatta |
-| 0.2.x | Server MCP: il programma usabile direttamente da un'IA (Claude e altre), per risparmiare token | |
-| 0.3 | Artigiani, commercianti, Gestione Separata; computo in Gestione Separata | |
+| 0.2.x | Server MCP: il programma usabile direttamente da un'IA (Claude e altre), per risparmiare token | fatta |
+| 0.3 | Artigiani, commercianti, Gestione Separata; computo in Gestione Separata (con confronto automatico) | fatta |
 | 0.4 | Import ECOCERT da PDF; controllo automatico dei buchi intorno alle nascite dei figli | |
 | 0.5 | Dipendenti pubblici; **confronto cumulo / totalizzazione / ricongiunzione** | |
 | 0.6 | Netto (IRPEF, addizionali, detrazioni), integrazione al minimo, maggiorazioni | |

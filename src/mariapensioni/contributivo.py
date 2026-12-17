@@ -37,11 +37,13 @@ class AnnoLavoro:
     settimane: float
     stimato: bool  # True se contiene retribuzione futura ipotizzata
     aliquota: float | None = None
+    gestione: str = "FPLD"
 
 
 @dataclass
 class RigaMontante:
     anno: int
+    gestione: str
     imponibile: float
     aliquota: float
     contributi: float
@@ -72,19 +74,24 @@ def _giorni_nell_anno(anno: int) -> int:
 def anni_di_lavoro(caso: Caso, fino_al: date) -> list[AnnoLavoro]:
     """Retribuzioni anno per anno: quelle dell'estratto più quelle future ipotizzate.
 
+    Righe dello stesso anno si sommano solo se hanno la stessa gestione e la stessa aliquota
+    (es. un anno da dipendente e da iscritto alla Gestione Separata resta su due righe).
+
     Il futuro va dal giorno dopo la data dell'estratto fino a `fino_al` (o alla cessazione),
     in proporzione ai giorni. Esempio: retribuzione futura 36.500 €, estratto al 30/11/2026:
     nel 2026 si aggiungono 31 giorni su 365, cioè 3.100 € e 4,4 settimane.
     """
-    anni: dict[int, AnnoLavoro] = {}
+    anni: dict[tuple, AnnoLavoro] = {}
     for r in caso.retribuzioni:
         if r.anno > caso.data_riferimento.year:
             continue
-        if r.anno in anni:
-            anni[r.anno].imponibile += r.imponibile
-            anni[r.anno].settimane += r.settimane
+        gestione = r.gestione or caso.gestione
+        chiave = (r.anno, gestione, r.aliquota)
+        if chiave in anni:
+            anni[chiave].imponibile += r.imponibile
+            anni[chiave].settimane += r.settimane
         else:
-            anni[r.anno] = AnnoLavoro(r.anno, r.imponibile, r.settimane, False, r.aliquota)
+            anni[chiave] = AnnoLavoro(r.anno, r.imponibile, r.settimane, False, r.aliquota, gestione)
 
     inizio = caso.data_riferimento + timedelta(days=1)
     fine = fino_al if caso.data_cessazione is None else min(fino_al, caso.data_cessazione)
@@ -95,13 +102,15 @@ def anni_di_lavoro(caso: Caso, fino_al: date) -> list[AnnoLavoro]:
             frazione = ((a - da).days + 1) / _giorni_nell_anno(anno)
             imponibile = caso.retribuzione_annua_futura * frazione
             settimane = caso.settimane_annue_future * frazione
-            if anno in anni:
-                anni[anno].imponibile += imponibile
-                anni[anno].settimane += settimane
-                anni[anno].stimato = True
+            # il lavoro futuro è nella gestione del caso, con l'aliquota futura se indicata
+            chiave = (anno, caso.gestione, caso.aliquota_futura)
+            if chiave in anni:
+                anni[chiave].imponibile += imponibile
+                anni[chiave].settimane += settimane
+                anni[chiave].stimato = True
             else:
-                anni[anno] = AnnoLavoro(anno, imponibile, settimane, True)
-    return [anni[a] for a in sorted(anni)]
+                anni[chiave] = AnnoLavoro(anno, imponibile, settimane, True, caso.aliquota_futura, caso.gestione)
+    return sorted(anni.values(), key=lambda a: (a.anno, a.gestione))
 
 
 def fattore_capitalizzazione(
@@ -153,11 +162,14 @@ def calcola_contributivo(
         prima_del_1996 = a.anno < 1996
         if a.anno > anno_d:
             continue
-        if prima_del_1996 and not caso.opzione_contributiva:
+        # Le altre gestioni entrano solo con il computo in Gestione Separata.
+        if a.gestione != caso.gestione and not caso.computo_gs:
+            continue
+        if prima_del_1996 and not caso.contributivo_integrale:
             continue
         if not prima_del_1996 and a.anno < dal_anno:
             continue
-        aliquota = a.aliquota if a.aliquota is not None else normativa.aliquota_computo(caso.gestione, a.anno)
+        aliquota = a.aliquota if a.aliquota is not None else normativa.aliquota_computo(a.gestione, a.anno)
         contributi = a.imponibile * aliquota / 100
         if prima_del_1996:
             rapporto = normativa.rapporto_quota_b_al_1995(a.anno)
@@ -172,7 +184,7 @@ def calcola_contributivo(
             fattore = fattore_capitalizzazione(1996, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
         else:
             fattore = fattore_capitalizzazione(a.anno, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
-        righe.append(RigaMontante(a.anno, a.imponibile, aliquota, contributi, fattore, contributi * fattore, a.stimato))
+        righe.append(RigaMontante(a.anno, a.gestione, a.imponibile, aliquota, contributi, fattore, contributi * fattore, a.stimato))
 
     percentuale = f"{ipotesi.tasso_capitalizzazione_futuro * 100:.2f}".replace(".", ",")
     for anno in anni_ipotizzati:

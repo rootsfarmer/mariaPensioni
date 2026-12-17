@@ -72,15 +72,17 @@ def settimane_utili(caso: Caso, criterio: str) -> float:
     - "esclusa_disoccupazione_malattia": senza alcuna disoccupazione né malattia
       (i 35 anni di contribuzione effettiva dell'anticipata).
     """
+    # Con il computo si aggiungono le settimane della Gestione Separata (vedi modelli.py).
+    totali = caso.settimane_complessive
     if criterio == "totali":
-        return caso.settimane_totali
+        return totali
     if criterio == "effettivi":
-        return caso.settimane_totali - caso.settimane_figurative
+        return totali - caso.settimane_figurative
     if criterio == "esclusa_disoccupazione":
-        return caso.settimane_totali - caso.settimane_figurative_disoccupazione
+        return totali - caso.settimane_figurative_disoccupazione
     if criterio == "esclusa_disoccupazione_malattia":
         return (
-            caso.settimane_totali
+            totali
             - caso.settimane_figurative_disoccupazione
             - caso.settimane_figurative_altra_disoccupazione
             - caso.settimane_figurative_malattia
@@ -355,7 +357,7 @@ def moltiplicatore_soglia(caso: Caso, periodo: Periodo) -> float | None:
         if caso.sesso == "F" and figli == 1 and periodo.soglia_madri_1_figlio is not None:
             return periodo.soglia_madri_1_figlio
         return periodo.soglia_assegno_sociale
-    if periodo.soglia_assegno_sociale_contributivi_puri is not None and caso.contributivo_puro:
+    if periodo.soglia_assegno_sociale_contributivi_puri is not None and caso.regole_contributivi_puri:
         return periodo.soglia_assegno_sociale_contributivi_puri
     return None
 
@@ -363,6 +365,15 @@ def moltiplicatore_soglia(caso: Caso, periodo: Periodo) -> float | None:
 # =========================================================================================
 # VERIFICA DI UNA PRESTAZIONE
 # =========================================================================================
+
+
+def _note_per_tipo(prestazione: Prestazione, tipo: str) -> list[str]:
+    """Note che valgono solo per dipendenti o solo per autonomi (es. la cessazione del lavoro)."""
+    if tipo == "dipendenti":
+        return list(prestazione.note_dipendenti)
+    if tipo == "autonomi":
+        return list(prestazione.note_autonomi)
+    return []
 
 
 def verifica_prestazione(
@@ -375,14 +386,13 @@ def verifica_prestazione(
         applicabile=True,
         esito="",
         # note generali e, per la vecchiaia, quella su dipendenti o autonomi
-        note=list(prestazione.note)
-        + list(prestazione.note_autonomi if normativa.autonomi(caso.gestione) else prestazione.note_dipendenti),
+        note=list(prestazione.note) + _note_per_tipo(prestazione, normativa.tipo_gestione(caso.gestione)),
         # settimane che contano per QUESTA pensione (es. l'anticipata esclude la NASpI)
         settimane_utili=settimane_utili(caso, prestazione.contributi_considerati),
     )
 
     # Le prestazioni "contributive" sono solo per chi ha iniziato a versare dopo il 1995.
-    if prestazione.solo_contributivi_puri and not caso.contributivo_puro:
+    if prestazione.solo_contributivi_puri and not caso.regole_contributivi_puri:
         esito.applicabile = False
         esito.esito = "non applicabile"
         # Msg. INPS 219/2013: con l'opzione contributiva (punto 6.1) valgono i requisiti di chi
@@ -430,7 +440,7 @@ def verifica_prestazione(
     calcolo = None
     quote = None
     importo_retributivo = None  # importo totale nel sistema misto/retributivo
-    if caso.contributivo_puro:
+    if caso.regole_contributivi_puri:
         calcolo = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
     else:
         importo_retributivo, calcolo, quote = importo_misto(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
@@ -438,7 +448,7 @@ def verifica_prestazione(
     # --- 4. Importo minimo: se non basta, si sposta la maturazione mese per mese ----------
     # (le soglie riguardano solo chi ha iniziato dopo il 1995: per il misto non si applicano)
     moltiplicatore = moltiplicatore_soglia(caso, periodo)
-    if moltiplicatore is not None and caso.contributivo_puro:
+    if moltiplicatore is not None and caso.regole_contributivi_puri:
         if moltiplicatore == 1:
             esito.note.append("Importo minimo richiesto: pari all'assegno sociale.")
         else:
@@ -496,7 +506,7 @@ def verifica_prestazione(
     esito.data_maturazione = data_mat
     esito.decorrenza = data_dec
     esito.calcolo = calcolo
-    if caso.contributivo_puro:
+    if caso.regole_contributivi_puri:
         esito.importo_mensile = calcolo.importo_mensile
         esito.note.extend(note_benefici_madri(caso, prestazione, periodo, esito, normativa, ipotesi))
     else:

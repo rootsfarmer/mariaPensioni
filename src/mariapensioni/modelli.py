@@ -17,6 +17,9 @@ class AnnoRetributivo:
     imponibile: float
     settimane: float = 52  # settimane retribuite nell'anno (servono per le medie delle quote A e B)
     aliquota: float | None = None  # percentuale; se assente vale quella della gestione
+    # Gestione dell'anno (FPLD, ART, COM, GS); se assente, la gestione del caso.
+    # Le righe di un'altra gestione entrano solo nel computo in Gestione Separata.
+    gestione: str | None = None
 
 
 @dataclass(kw_only=True)
@@ -61,10 +64,21 @@ class Caso:
     contributi_per_anno: list[ContributiAnno] = field(default_factory=list)
     retribuzione_annua_futura: float = 0.0
     settimane_annue_future: float = 52.0
+    # Aliquota (%) dei contributi futuri: serve solo nella Gestione Separata, dove dipende
+    # dal tipo di attività (es. 33% collaboratori, 25% professionisti senza cassa).
+    aliquota_futura: float | None = None
+    # Settimane nella Gestione Separata NON coincidenti con quelle della gestione del caso:
+    # contano solo con il computo (DM 282/1996).
+    settimane_gestione_separata: float = 0
     data_cessazione: date | None = None  # None: lavora fino alla pensione
     # Ipotesi di opzione per il calcolo contributivo (art. 1, c. 23, L. 335/1995).
     # Non si scrive nel file del caso: la imposta il programma per il confronto.
     opzione_contributiva: bool = False
+    # Computo nella Gestione Separata (DM 282/1996): tutti i contributi, anche delle altre
+    # gestioni, calcolati con il contributivo nella Gestione Separata. È irrevocabile:
+    # nel file del caso si scrive solo se è già stato chiesto; altrimenti il programma lo
+    # imposta da sé per il confronto.
+    computo_gs: bool = False
     # Avvertenze nate dalla lettura dell'estratto XML (es. giornate agricole approssimate):
     # finiscono tra le ipotesi e i limiti del resoconto.
     note_importazione: list[str] = field(default_factory=list)
@@ -89,9 +103,27 @@ class Caso:
         return self.primo_contributo >= INIZIO_CONTRIBUTIVO
 
     @property
+    def contributivo_integrale(self) -> bool:
+        """Anche gli anni prima del 1996 calcolati con il contributivo: opzione o computo."""
+        return self.opzione_contributiva or self.computo_gs
+
+    @property
     def calcolo_contributivo(self) -> bool:
-        """Pensione calcolata tutta con il contributivo: per data del primo contributo o per opzione."""
-        return self.contributivo_puro or self.opzione_contributiva
+        """Pensione calcolata tutta con il contributivo: per data del primo contributo, opzione o computo."""
+        return self.contributivo_puro or self.contributivo_integrale
+
+    @property
+    def regole_contributivi_puri(self) -> bool:
+        """Requisiti e soglie di chi ha iniziato dopo il 1995 (pensioni a 64 e 71 anni, importi minimi).
+
+        Valgono anche con il computo (msg. INPS 219/2013, punto 7), non con l'opzione (punto 6.1).
+        """
+        return self.contributivo_puro or self.computo_gs
+
+    @property
+    def settimane_complessive(self) -> float:
+        """Settimane utili al diritto: con il computo si aggiungono quelle della Gestione Separata."""
+        return self.settimane_totali + (self.settimane_gestione_separata if self.computo_gs else 0)
 
     @property
     def sistema(self) -> str:

@@ -65,3 +65,12 @@ periodi = [
     { dal = 2017, aliquota = 23.55, fonte = "art. 24, c. 22, DL 201/2011" },
     { dal = 2018, aliquota = 24.00, fonte = "art. 24, c. 22, DL 201/2011" },
 ]
+
+[gestioni.GS]
+nome = "Gestione Separata"
+tipo = "parasubordinati"
+# Nessuna aliquota predefinita: nella Gestione Separata dipende dal tipo di attività e
+# dall'anno (collaboratori, professionisti senza cassa, iscritti ad altre forme). Si scrive
+# per ogni anno nelle retribuzioni (campo "aliquota", come risulta dall'estratto) e, per il
+# futuro, in "aliquota_futura" del caso.
+periodi = []
