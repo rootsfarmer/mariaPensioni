@@ -10,6 +10,7 @@ from datetime import date
 from . import __version__
 from .date_utils import formatta_data, formatta_euro, formatta_mese, formatta_mesi, settimane_in_anni_mesi
 from .grafici import grafici_situazione
+from .import_estratto import NOMI_FONDI
 from .simulazione import Risultato
 
 LARGHEZZA_RIGA = 110  # le righe più lunghe vanno a capo, così si leggono in ogni finestra
@@ -60,7 +61,8 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
         a(f"  Assistito: dati anagrafici omessi ({sesso}), {eta} alla data di elaborazione")
     else:
         a(f"  Assistito: {c.nome} ({sesso}), nato/a il {formatta_data(c.data_nascita)}, {eta}")
-    a(f"  Gestione: {c.gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
+    nome_gestione = c.gestione if c.gestione == "FPLD" else f"{NOMI_FONDI.get(c.gestione, c.gestione)} ({c.gestione})"
+    a(f"  Gestione: {nome_gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
       f"    Sistema: {c.sistema}")
     a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
       f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")

@@ -19,7 +19,9 @@ nome = "Pensione di vecchiaia"
 norma = "art. 24, c. 6, DL 201/2011"
 finestra_mesi = 0
 contributi_considerati = "totali"
-note = ["Lavoratori dipendenti: la decorrenza richiede la cessazione del rapporto di lavoro."]
+# Note diverse per dipendenti e autonomi (artigiani, commercianti): vedi `tipo` in aliquote.toml.
+note_dipendenti = ["Lavoratori dipendenti: la decorrenza richiede la cessazione del rapporto di lavoro."]
+note_autonomi = ["Lavoratori autonomi: non è richiesta la cessazione dell'attività."]
 
 [[prestazioni.vecchiaia.periodi]]
 dal = 2024-01-01

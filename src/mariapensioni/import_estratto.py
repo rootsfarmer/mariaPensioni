@@ -39,6 +39,9 @@ NOMI_FONDI = {
     "EXT": "estero",
 }
 
+# Gestioni che il programma sa calcolare: una di queste diventa la gestione del caso.
+GESTIONI_CALCOLATE = ("FPLD", "ART", "COM")
+
 # Parole che, nella descrizione della riga, indicano contributi figurativi.
 PAROLE_DISOCCUPAZIONE = ("naspi", "disoccup", "mobilita", "dis-coll", "aspi")
 PAROLE_MALATTIA = ("malattia", "infort")
@@ -226,10 +229,22 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         raise ValueError("l'estratto è incompleto: manca una data in una riga dei contributi.") from errore
     note: list[str] = []
 
-    fpld = [r for r in righe if r.fondo == "FPLD"]
-    altre = [r for r in righe if r.fondo != "FPLD"]
-    if not fpld:
-        raise ValueError("Nell'estratto non ci sono contributi da lavoro dipendente (FPLD).")
+    # Gestione principale: quella, tra le gestioni che il programma calcola, con più settimane.
+    # Esempio: 30 anni da artigiano e 3 da dipendente -> il caso è da artigiano (ART) e il
+    # lavoro dipendente resta elencato tra le altre gestioni.
+    settimane_fondo: dict[str, float] = defaultdict(float)
+    for r in righe:
+        if r.fondo in GESTIONI_CALCOLATE:
+            settimane_fondo[r.fondo] += r.settimane_diritto
+    if not settimane_fondo:
+        raise ValueError(
+            "Nell'estratto non ci sono contributi da lavoro dipendente (FPLD), da artigiano (ART) "
+            "o da commerciante (COM)."
+        )
+    principale = max(settimane_fondo, key=settimane_fondo.get)
+    # Il nome "fpld" resta per brevità: sono le righe della gestione principale.
+    fpld = [r for r in righe if r.fondo == principale]
+    altre = [r for r in righe if r.fondo != principale]
 
     # Settimane utili al diritto, con il tetto di 52 l'anno, divise per tipo.
     ripartizione = _ripartizione_annua(fpld)
@@ -253,13 +268,13 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         "nome": f"{_testo(anagrafica, 'Cognome')} {_testo(anagrafica, 'Nome')}".strip() or "Assistito",
         "sesso": "F" if sesso_testo.startswith("f") else "M",
         "data_nascita": _data(anagrafica.find("DataNascita")) if anagrafica is not None else None,
-        "gestione": "FPLD",
+        "gestione": principale,
         "data_riferimento": emissione or max(r.al for r in fpld),
         # Il primo contributo in QUALSIASI gestione decide se la posizione è contributiva pura
         # (L. 335/1995): chi ha contributi da commerciante prima del 1996 non lo è.
         # I periodi esteri (EXT) restano fuori: contano solo con le convenzioni internazionali.
         "primo_contributo": min(
-            r.dal for r in righe if r.fondo == "FPLD" or (r.settimane_diritto > 0 and r.fondo != "EXT")
+            r.dal for r in righe if r.fondo == principale or (r.settimane_diritto > 0 and r.fondo != "EXT")
         ),
         "settimane_totali": _arrotonda(totali),
         "settimane_figurative": _arrotonda(tutte_figurative),
@@ -288,7 +303,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
             elenco.append(f"{NOMI_FONDI.get(fondo, fondo)}: {settimane:.0f} settimane ({dal}-{al})")
         assistito["altre_gestioni"] = elenco
         note.append(
-            "Contributi in altre gestioni non sommati al FPLD: " + "; ".join(elenco)
+            f"Contributi in altre gestioni non sommati alla gestione principale ({NOMI_FONDI[principale]}): " + "; ".join(elenco)
             + ". Valutare cumulo, totalizzazione, ricongiunzione o convenzioni internazionali."
         )
     else:
@@ -296,7 +311,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     if assistito["primo_contributo"] < min(r.dal for r in fpld):
         note.append(
             f"Primo contributo ({assistito['primo_contributo'].strftime('%d/%m/%Y')}) in un'altra gestione: "
-            "la posizione non è contributiva pura anche se nel FPLD si è iniziato più tardi."
+            "la posizione non è contributiva pura anche se nella gestione principale si è iniziato più tardi."
         )
 
     if _anni_agricoli(radice):

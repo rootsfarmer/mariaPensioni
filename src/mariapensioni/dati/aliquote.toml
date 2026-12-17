@@ -1,12 +1,67 @@
-# Aliquote di computo per il calcolo del montante contributivo (valori percentuali).
-# Ogni gestione ha una serie di periodi: vale l'ultimo con "dal" <= anno.
-# Le altre gestioni (artigiani, commercianti, Gestione Separata) arriveranno nella versione 0.3.
+# Gestioni previdenziali: aliquote di computo e regole delle quote retributive.
+#
+# Aliquote di computo per il montante contributivo (valori percentuali): ogni gestione
+# ha una serie di periodi e vale l'ultimo con "dal" <= anno.
+#
+# tipo = "dipendenti" o "autonomi": per gli autonomi la pensione di vecchiaia non
+# richiede la cessazione dell'attività.
+#
+# Settimane per la retribuzione media delle quote A e B (chi ha contributi prima del 1996):
+# - media_quota_a: dipendenti 260 (ultimi 5 anni), autonomi 520 (ultimi 10 anni);
+# - media_quota_b: dipendenti 520 (ultimi 10 anni), autonomi 780 (ultimi 15 anni).
+#   Chi al 1992 aveva meno di 15 anni usa comunque tutte le retribuzioni dal 1993.
+# Le voci elencate in "da_verificare" producono un avviso nel resoconto.
 
-aggiornato = 2026-11-06
+aggiornato = 2026-12-17
 
 [gestioni.FPLD]
 nome = "Fondo pensioni lavoratori dipendenti"
+tipo = "dipendenti"
+media_quota_a = 260
+media_quota_b = 520
+fonte_medie = "art. 3 L. 297/1982 (quota A); art. 7 D.Lgs. 503/1992 (quota B)"
 periodi = [
     # Gli anni prima del 1996 servono solo in caso di opzione per il calcolo contributivo.
     { dal = 1974, aliquota = 33.0, fonte = "art. 2, c. 1, L. 335/1995; art. 1, c. 23, L. 335/1995 per gli anni anteriori al 1996" },
+]
+
+[gestioni.ART]
+nome = "Gestione artigiani"
+tipo = "autonomi"
+media_quota_a = 520
+media_quota_b = 780
+fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); D.Lgs. 503/1992 (quota B, ultimi 15 anni)"
+da_verificare = ["media_quota_b"]
+periodi = [
+    # Aliquota IVS a carico del titolare: è anche l'aliquota di computo del montante.
+    # Dal 2012 sale di 0,45 punti l'anno fino al 24% (art. 24, c. 22, DL 201/2011).
+    { dal = 1974, aliquota = 20.0, fonte = "art. 1, c. 23, L. 335/1995 per gli anni anteriori al 1996; art. 2, c. 1, L. 335/1995" },
+    { dal = 2012, aliquota = 21.30, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2013, aliquota = 21.75, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2014, aliquota = 22.20, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2015, aliquota = 22.65, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2016, aliquota = 23.10, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2017, aliquota = 23.55, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2018, aliquota = 24.00, fonte = "art. 24, c. 22, DL 201/2011" },
+]
+
+[gestioni.COM]
+nome = "Gestione commercianti"
+tipo = "autonomi"
+media_quota_a = 520
+media_quota_b = 780
+fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); D.Lgs. 503/1992 (quota B, ultimi 15 anni)"
+da_verificare = ["media_quota_b", "aliquote"]
+periodi = [
+    # Il contributo dei commercianti comprende anche l'aliquota aggiuntiva per l'indennizzo
+    # di cessazione dell'attività (0,09%, dal 2022 0,48%: in tutto 24,48%), che finanzia
+    # l'indennizzo e non la pensione: per il montante vale la sola aliquota IVS, come gli artigiani.
+    { dal = 1974, aliquota = 20.0, fonte = "art. 1, c. 23, L. 335/1995 per gli anni anteriori al 1996; art. 2, c. 1, L. 335/1995" },
+    { dal = 2012, aliquota = 21.30, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2013, aliquota = 21.75, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2014, aliquota = 22.20, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2015, aliquota = 22.65, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2016, aliquota = 23.10, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2017, aliquota = 23.55, fonte = "art. 24, c. 22, DL 201/2011" },
+    { dal = 2018, aliquota = 24.00, fonte = "art. 24, c. 22, DL 201/2011" },
 ]

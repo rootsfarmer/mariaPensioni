@@ -9,6 +9,9 @@ La pensione retributiva di ogni quota è, in breve:
 - Quota B: anni dal 1993 al 1995 (misto) o fino al 2011 (chi aveva 18 anni al 1995);
   retribuzione media delle ultime 520 settimane (10 anni), rivalutata con i coefficienti
   della quota B. Chi al 1992 aveva meno di 15 anni usa le retribuzioni dal 1993 in poi.
+- Artigiani e commercianti: al posto delle retribuzioni ci sono i redditi d'impresa, e le
+  medie si fanno su periodi più lunghi (quota A 520 settimane, quota B 780): i numeri
+  stanno nella tabella `dati/aliquote.toml`.
 - Gli anni delle quote A e B insieme non superano 40 (2.080 settimane).
 
 Esempio: media rivalutata 30.000 €, 10 anni in quota A -> 30.000 x 10 x 2% = 6.000 € l'anno.
@@ -109,14 +112,16 @@ def calcola_quote(
     fine_b = caso.settimane_al_2011 if caso.sistema == "retributivo" else caso.settimane_al_1995
     settimane_b = min(max(0.0, fine_b - caso.settimane_al_1992), SETTIMANE_MASSIME - settimane_a)
 
-    # Quota A: ultime 260 settimane.
-    media_a, usate_a = retribuzione_media(anni, 260, "A", anno_d, normativa, ipotesi, avvisi)
-    # Quota B: ultime 520 settimane, oppure tutto dal 1993 se meno di 15 anni al 1992.
+    # Quota A: ultime 260 settimane (autonomi 520).
+    settimane_media_a = normativa.settimane_media(caso.gestione, "A", Avvisi())
+    media_a, usate_a = retribuzione_media(anni, settimane_media_a, "A", anno_d, normativa, ipotesi, avvisi)
+    # Quota B: ultime 520 settimane (autonomi 780), oppure tutto dal 1993 se meno di 15 anni al 1992.
     if caso.settimane_al_1992 < SETTIMANE_15_ANNI:
         dal_1993 = [a for a in anni if a.anno >= 1993]
         media_b, usate_b = retribuzione_media(dal_1993, None, "B", anno_d, normativa, ipotesi, avvisi)
     else:
-        media_b, usate_b = retribuzione_media(anni, 520, "B", anno_d, normativa, ipotesi, avvisi)
+        settimane_media_b = normativa.settimane_media(caso.gestione, "B", avvisi)
+        media_b, usate_b = retribuzione_media(anni, settimane_media_b, "B", anno_d, normativa, ipotesi, avvisi)
 
     # Rendimento: 2% fino al tetto dell'anno di decorrenza, meno sulla parte che lo supera.
     tetto = normativa.tetto_pensionabile(anno_d, ipotesi.inflazione_futura, avvisi)

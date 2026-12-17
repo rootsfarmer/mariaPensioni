@@ -81,6 +81,8 @@ class Prestazione:
     contributi_effettivi_minimi: Durata | None
     note: tuple[str, ...]
     periodi: tuple[Periodo, ...]
+    note_dipendenti: tuple[str, ...] = ()  # solo per FPLD
+    note_autonomi: tuple[str, ...] = ()  # solo per artigiani e commercianti
 
 
 class Normativa:
@@ -133,6 +135,7 @@ class Normativa:
         self._aliquote = {
             nome: sorted(g["periodi"], key=lambda p: p["dal"]) for nome, g in aliq["gestioni"].items()
         }
+        self._gestioni = aliq["gestioni"]
 
         self.aggiornamenti = {
             "requisiti": req["aggiornato"],
@@ -171,6 +174,8 @@ class Normativa:
             contributi_effettivi_minimi=Durata.da_testo(minimi) if minimi else None,
             note=tuple(dati.get("note", [])),
             periodi=tuple(sorted(periodi, key=lambda p: p.dal)),
+            note_dipendenti=tuple(dati.get("note_dipendenti", [])),
+            note_autonomi=tuple(dati.get("note_autonomi", [])),
         )
 
     # --- coefficienti di trasformazione -------------------------------------------------
@@ -325,6 +330,33 @@ class Normativa:
         return totale
 
     # --- aliquote ------------------------------------------------------------------------
+
+    def gestione_supportata(self, gestione: str) -> bool:
+        return gestione in self._gestioni
+
+    def gestioni_supportate(self) -> list[str]:
+        return list(self._gestioni)
+
+    def autonomi(self, gestione: str) -> bool:
+        """True per artigiani e commercianti (lavoratori autonomi)."""
+        return self._gestioni[gestione].get("tipo") == "autonomi"
+
+    def settimane_media(self, gestione: str, quota: str, avvisi: Avvisi) -> int:
+        """Settimane per la retribuzione media della quota "A" o "B" nella gestione.
+
+        Esempio: FPLD quota A 260 (ultimi 5 anni), artigiani quota A 520 (ultimi 10 anni).
+        """
+        g = self._gestioni[gestione]
+        chiave = "media_quota_a" if quota == "A" else "media_quota_b"
+        if chiave in g.get("da_verificare", []):
+            avvisi.aggiungi(
+                f"{g['nome']}: periodo di {g[chiave]} settimane per la media della quota {quota} "
+                "da verificare su fonte ufficiale."
+            )
+        return int(g[chiave])
+
+    def aliquote_da_verificare(self, gestione: str) -> bool:
+        return "aliquote" in self._gestioni[gestione].get("da_verificare", [])
 
     def aliquota_computo(self, gestione: str, anno: int) -> float:
         if gestione not in self._aliquote:

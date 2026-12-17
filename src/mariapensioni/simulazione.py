@@ -38,9 +38,15 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
     normativa = normativa or Normativa()
     avvisi = Avvisi()
 
-    if caso.gestione != "FPLD":
+    if not normativa.gestione_supportata(caso.gestione):
         raise ValueError(
-            f"Gestione {caso.gestione} non ancora supportata: per ora si calcola solo il FPLD."
+            f"Gestione {caso.gestione} non ancora supportata: si calcolano "
+            f"{', '.join(normativa.gestioni_supportate())}."
+        )
+    if normativa.aliquote_da_verificare(caso.gestione):
+        avvisi.aggiungi(
+            "Commercianti: per il montante si usa l'aliquota IVS (24% dal 2018), senza l'aliquota "
+            "aggiuntiva per l'indennizzo di cessazione dell'attività; da verificare su fonte ufficiale."
         )
     for nota in caso.note_importazione:
         avvisi.aggiungi(nota)

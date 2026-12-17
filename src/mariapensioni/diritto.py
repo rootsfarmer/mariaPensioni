@@ -374,7 +374,9 @@ def verifica_prestazione(
         norma=prestazione.norma,
         applicabile=True,
         esito="",
-        note=list(prestazione.note),
+        # note generali e, per la vecchiaia, quella su dipendenti o autonomi
+        note=list(prestazione.note)
+        + list(prestazione.note_autonomi if normativa.autonomi(caso.gestione) else prestazione.note_dipendenti),
         # settimane che contano per QUESTA pensione (es. l'anticipata esclude la NASpI)
         settimane_utili=settimane_utili(caso, prestazione.contributi_considerati),
     )

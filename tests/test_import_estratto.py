@@ -204,3 +204,21 @@ def test_toml_rileggibile(estratto):
     caso = caso_da_dizionario(tomllib.loads(testo))
     assert caso.settimane_totali == 208
     assert caso.sistema == "misto"
+
+
+def test_gestione_principale_artigiani(tmp_path):
+    # Artigiano per 5 anni (260 settimane) e dipendente per meno: il caso diventa da artigiano,
+    # con i redditi d'impresa come retribuzioni, e il FPLD resta tra le altre gestioni.
+    righe_art = "".join(
+        _riga(f"{anno}-01-01", f"{anno}-12-31", "ART  ", "Titolare di impresa ART.", "Mesi", 12, 12.0, 20000)
+        for anno in range(2011, 2016)
+    )
+    xml = ESTRATTO_INVENTATO.replace("<Contributi>", "<Contributi>" + righe_art)
+    percorso = tmp_path / "artigiano_inventato.xml"
+    percorso.write_text(xml, encoding="utf-8")
+    dati, note = caso_da_estratto(percorso)
+    assert dati["assistito"]["gestione"] == "ART"
+    assert dati["assistito"]["settimane_totali"] == 260
+    assert {r["anno"] for r in dati["retribuzioni"]} == set(range(2011, 2016))
+    assert "lavoro dipendente (FPLD)" in " ".join(dati["assistito"]["altre_gestioni"])
+    assert any("gestione principale (artigiani)" in n for n in note)
