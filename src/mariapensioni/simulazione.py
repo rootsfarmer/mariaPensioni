@@ -39,11 +39,6 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         raise ValueError(
             f"Gestione {caso.gestione} non ancora supportata: la versione 0.1 calcola solo il FPLD."
         )
-    if not caso.contributivo_puro:
-        avvisi.aggiungi(
-            "Contributi anteriori al 1996: il calcolo misto (quote A e B) arriverà nella versione 0.2. "
-            "Per ora vengono verificati solo i requisiti di accesso."
-        )
     if caso.settimane_figurative_malattia == 0 and caso.settimane_figurative_disoccupazione == 0:
         avvisi.aggiungi(
             "Nessuna settimana figurativa per disoccupazione o malattia indicata: "

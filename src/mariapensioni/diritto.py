@@ -17,7 +17,7 @@ Come ragiona questo file, in breve:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from .avvisi import Avvisi
@@ -25,6 +25,7 @@ from .contributivo import CalcoloContributivo, calcola_contributivo
 from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa, Periodo, Prestazione
+from .retributivo import Quota, calcola_quote
 
 GIORNI_ANNO = 365.25
 # Se l'importo minimo non si raggiunge entro 10 anni dalla prima maturazione, ci si ferma.
@@ -47,7 +48,9 @@ class EsitoPrestazione:
     decorrenza: date | None = None
     importo_mensile: float | None = None  # lordo, per 13 mensilità
     soglia_importo: float | None = None  # importo minimo richiesto, se previsto
-    calcolo: CalcoloContributivo | None = None
+    calcolo: CalcoloContributivo | None = None  # quota contributiva (o tutta la pensione)
+    quote_retributive: list[Quota] | None = None  # quote A e B, solo sistema misto/retributivo
+    importo_opzione: float | None = None  # mensile con l'opzione contributiva, per confronto
     note: list[str] = field(default_factory=list)
 
 
@@ -189,6 +192,39 @@ def decorrenza(prestazione: Prestazione, data_maturazione: date) -> date:
 
 
 # =========================================================================================
+# IMPORTO NEL SISTEMA MISTO
+# =========================================================================================
+
+
+def importo_misto(
+    caso: Caso, data_dec: date, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi
+) -> tuple[float | None, CalcoloContributivo, list[Quota] | None]:
+    """Pensione mensile = (quota A + quota B) / 13 + quota C mensile.
+
+    La quota C (contributiva) parte dal 1996, o dal 2012 per chi aveva 18 anni al 1995.
+    Restituisce None come importo se le quote A e B non si possono calcolare.
+    """
+    dal_anno = 2012 if caso.sistema == "retributivo" else 1996
+    quota_c = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi, dal_anno=dal_anno)
+    quote = calcola_quote(caso, data_dec, normativa, ipotesi, avvisi)
+    if quote is None:
+        return None, quota_c, None
+    annuo_retributivo = sum(q.importo_annuo for q in quote)
+    return annuo_retributivo / 13 + quota_c.importo_mensile, quota_c, quote
+
+
+def importo_con_opzione(
+    caso: Caso, data_dec: date, normativa: Normativa, ipotesi: Ipotesi
+) -> float:
+    """Importo mensile se si opta per il calcolo tutto contributivo (art. 1 c. 23 L. 335/1995).
+
+    Si rifà il calcolo su una copia del caso: l'originale non cambia.
+    """
+    copia = replace(caso, opzione_contributiva=True)
+    return calcola_contributivo(copia, data_dec, normativa, ipotesi, Avvisi()).importo_mensile
+
+
+# =========================================================================================
 # IMPORTO MINIMO
 # =========================================================================================
 
@@ -259,16 +295,21 @@ def verifica_prestazione(
         data_dec = prima_decorrenza_possibile
         esito.note.append("Requisiti già maturati: decorrenza dal mese successivo alla domanda.")
 
-    # --- 3. Importo (solo calcolo contributivo, per ora) ----------------------------------
+    # --- 3. Importo ----------------------------------------------------------------------
     # Gli avvisi di ogni tentativo si tengono da parte: nel resoconto va solo quello finale.
     avvisi_calcolo = Avvisi()
     calcolo = None
+    quote = None
+    importo_retributivo = None  # importo totale nel sistema misto/retributivo
     if caso.contributivo_puro:
         calcolo = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
+    else:
+        importo_retributivo, calcolo, quote = importo_misto(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
 
     # --- 4. Importo minimo: se non basta, si sposta la maturazione mese per mese ----------
+    # (le soglie riguardano solo chi ha iniziato dopo il 1995: per il misto non si applicano)
     moltiplicatore = moltiplicatore_soglia(caso, periodo)
-    if moltiplicatore is not None and calcolo is not None:
+    if moltiplicatore is not None and caso.contributivo_puro:
         if moltiplicatore == 1:
             esito.note.append("Importo minimo richiesto: pari all'assegno sociale.")
         else:
@@ -323,5 +364,20 @@ def verifica_prestazione(
     esito.data_maturazione = data_mat
     esito.decorrenza = data_dec
     esito.calcolo = calcolo
-    esito.importo_mensile = calcolo.importo_mensile if calcolo else None
+    if caso.contributivo_puro:
+        esito.importo_mensile = calcolo.importo_mensile
+    else:
+        esito.quote_retributive = quote
+        esito.importo_mensile = importo_retributivo
+        # Confronto con l'opzione contributiva: possibile solo con meno di 18 anni al 1995,
+        # almeno 15 anni in tutto e almeno 5 dopo il 1995.
+        if caso.sistema == "misto" and importo_retributivo is not None:
+            opzione = importo_con_opzione(caso, data_dec, normativa, ipotesi)
+            esito.importo_opzione = opzione
+            differenza = opzione - importo_retributivo
+            esito.note.append(
+                f"Con l'opzione contributiva: {formatta_euro(opzione)} al mese "
+                f"({formatta_euro(abs(differenza))} {'in più' if differenza > 0 else 'in meno'}). "
+                "Possibile con almeno 15 anni di contributi, di cui 5 dal 1996."
+            )
     return esito

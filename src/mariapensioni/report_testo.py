@@ -6,6 +6,7 @@ import json
 from dataclasses import asdict
 from datetime import date
 
+from . import __version__
 from .date_utils import formatta_data, formatta_euro, settimane_in_anni_mesi
 from .simulazione import Risultato
 
@@ -20,13 +21,13 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     righe: list[str] = []
     a = righe.append
 
-    a("SIMULAZIONE PENSIONE — mariaPensioni 0.1")
+    a(f"SIMULAZIONE PENSIONE — mariaPensioni {__version__}")
     a(f"Data di elaborazione: {formatta_data(r.ipotesi.data_elaborazione)}")
     a("")
     a("POSIZIONE")
     a(f"  Assistito: {c.nome} ({'uomo' if c.sesso == 'M' else 'donna'}), nato/a il {formatta_data(c.data_nascita)}")
     a(f"  Gestione: {c.gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
-      f"    Sistema: {'contributivo' if c.contributivo_puro else 'misto (calcolo importo dalla 0.2)'}")
+      f"    Sistema: {c.sistema}")
     a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
       f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")
     if c.data_cessazione:
@@ -52,8 +53,14 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
             a(f"    Importo lordo mensile (13 mensilità): {formatta_euro(e.importo_mensile)}")
         if e.soglia_importo is not None:
             a(f"    Soglia di importo richiesta: {formatta_euro(e.soglia_importo)}")
+        for q in e.quote_retributive or []:
+            a(f"    Quota {q.nome}: {_numero(q.anni, 1)} anni x 2% x media rivalutata "
+              f"{formatta_euro(q.retribuzione_media)} = {formatta_euro(q.importo_annuo)} l'anno "
+              f"({formatta_euro(q.importo_annuo / 13)} al mese)")
         if e.calcolo is not None:
             k = e.calcolo
+            if e.quote_retributive:
+                a(f"    Quota C (contributiva): {formatta_euro(k.importo_mensile)} al mese")
             a(f"    Montante: {formatta_euro(k.montante)}    Età alla decorrenza: {k.eta_testo}"
               f"    Coefficiente: {_numero(k.coefficiente, 3)}%")
         for n in e.note:

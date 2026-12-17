@@ -11,7 +11,8 @@ _CAMPI_CASO = {
     "nome", "sesso", "data_nascita", "gestione", "data_riferimento", "primo_contributo",
     "settimane_totali", "settimane_figurative", "settimane_figurative_disoccupazione",
     "settimane_figurative_malattia", "numero_figli", "date_nascita_figli", "servizio_militare",
-    "altre_gestioni", "retribuzione_annua_futura",
+    "altre_gestioni", "retribuzione_annua_futura", "settimane_al_1992", "settimane_al_1995",
+    "settimane_al_2011",
     "settimane_annue_future", "data_cessazione",
 }
 
@@ -28,7 +29,12 @@ def caso_da_dizionario(dati: dict) -> Caso:
     if sconosciuti:
         raise ValueError(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}")
     retribuzioni = [
-        AnnoRetributivo(anno=int(r["anno"]), imponibile=float(r["imponibile"]), aliquota=r.get("aliquota"))
+        AnnoRetributivo(
+            anno=int(r["anno"]),
+            imponibile=float(r["imponibile"]),
+            settimane=float(r.get("settimane", 52)),
+            aliquota=r.get("aliquota"),
+        )
         for r in dati.get("retribuzioni", [])
     ]
     return Caso(retribuzioni=retribuzioni, **assistito)

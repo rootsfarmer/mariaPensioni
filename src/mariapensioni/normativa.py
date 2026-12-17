@@ -116,6 +116,14 @@ class Normativa:
         self._assegno_sociale = {int(k): v for k, v in imp["assegno_sociale"].items()}
         self._trattamento_minimo = {int(k): v for k, v in imp["trattamento_minimo"].items()}
 
+        riv = leggi("rivalutazione_retribuzioni.toml")
+        self._rivalutazione_anno: int = riv["decorrenza"]
+        self._rivalutazione = {
+            "A": {int(k): float(v) for k, v in riv["quota_a"].items()},
+            "B": {int(k): float(v) for k, v in riv["quota_b"].items()},
+        }
+        self._maggiorazione_quota_b = riv["maggiorazione_quota_b"] / 100
+
         aliq = leggi("aliquote.toml")
         self._aliquote = {
             nome: sorted(g["periodi"], key=lambda p: p["dal"]) for nome, g in aliq["gestioni"].items()
@@ -126,6 +134,7 @@ class Normativa:
             "coefficienti di trasformazione": coeff["aggiornato"],
             "tassi di capitalizzazione": cap["aggiornato"],
             "importi": imp["aggiornato"],
+            "rivalutazione delle retribuzioni": riv["aggiornato"],
             "aliquote": aliq["aggiornato"],
         }
 
@@ -189,6 +198,58 @@ class Normativa:
             return coefficienti[eta_max]
         basso, alto = coefficienti[anni], coefficienti[anni + 1]
         return basso + (alto - basso) * mesi / 12
+
+    # --- rivalutazione delle retribuzioni (quote A e B) -----------------------------------
+
+    def coefficiente_rivalutazione(
+        self, quota: str, anno: int, anno_decorrenza: int, inflazione: float, avvisi: Avvisi
+    ) -> float | None:
+        """Coefficiente che rivaluta la retribuzione di `anno` per una pensione che decorre
+        in `anno_decorrenza`. `quota` è "A" o "B". None se l'anno non è in tabella.
+
+        La tabella pubblicata vale per un solo anno di decorrenza (oggi il 2026).
+        Per decorrenze successive si prolunga con l'inflazione ipotizzata:
+        - anni già in tabella: coefficiente x (1 + inflazione) per ogni anno di distanza;
+          esempio, decorrenza 2028: coefficiente 2026 del 2020 x 1,015 x 1,015;
+        - anni successivi: (1 + inflazione) per ogni anno fino a quello prima della decorrenza;
+          l'anno prima della decorrenza e l'anno stesso non si rivalutano (coefficiente 1).
+        Per la quota B si aggiunge 1 punto l'anno (art. 7 D.Lgs. 503/1992).
+        """
+        tabella = self._rivalutazione[quota]
+        anno_tabella = self._rivalutazione_anno
+        if anno not in tabella and anno <= anno_tabella:
+            return None
+        if anno_decorrenza <= anno_tabella:
+            if anno_decorrenza < anno_tabella:
+                avvisi.aggiungi_anno(
+                    "rivalutazione_passata", anno_decorrenza,
+                    f"Coefficienti di rivalutazione per le decorrenze del {{anni}} non presenti: "
+                    f"usati quelli del {anno_tabella}.",
+                    f"Coefficienti di rivalutazione per le decorrenze degli anni {{anni}} non presenti: "
+                    f"usati quelli del {anno_tabella}.",
+                )
+            return tabella.get(anno, 1.0)
+
+        fattore_annuo = 1 + inflazione + (self._maggiorazione_quota_b if quota == "B" else 0)
+        percentuale = f"{inflazione * 100:.2f}".replace(".", ",")
+        avvisi.aggiungi_anno(
+            "rivalutazione_futura", anno_decorrenza,
+            f"Rivalutazione delle retribuzioni per le decorrenze del {{anni}} non ancora pubblicata: "
+            f"ipotizzata inflazione del {percentuale}% annuo (quota B: un punto in più).",
+            f"Rivalutazione delle retribuzioni per le decorrenze degli anni {{anni}} non ancora pubblicata: "
+            f"ipotizzata inflazione del {percentuale}% annuo (quota B: un punto in più).",
+        )
+        if anno < anno_tabella:
+            return tabella[anno] * fattore_annuo ** (anno_decorrenza - anno_tabella)
+        return fattore_annuo ** max(0, anno_decorrenza - 1 - anno)
+
+    def rapporto_quota_b_al_1995(self, anno: int) -> float | None:
+        """B[anno] / B[1995]: riporta al 1995 la retribuzione di un anno precedente (opzione contributiva).
+        Esempio: 1990 -> 3,1006 / 2,3330 = 1,329."""
+        tabella = self._rivalutazione["B"]
+        if anno not in tabella:
+            return None
+        return tabella[anno] / tabella[1995]
 
     # --- capitalizzazione ----------------------------------------------------------------
 

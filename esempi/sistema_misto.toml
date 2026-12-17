@@ -1,6 +1,6 @@
-# Caso di esempio, con dati inventati: lavoratore dipendente con contributi dal 1982.
-# Nella versione 0.1 viene verificato solo il diritto; l'importo (sistema misto) arriverà nella 0.2.
-# Uso: mariapensioni calcola esempi/sistema_misto.toml
+# Caso di esempio, con dati INVENTATI: lavoratore dipendente con contributi dal 1982,
+# senza lavoro dal 1997 al 1999. Sistema misto: quote A e B (retributive) + quota C (contributiva).
+# Uso: mariapensioni calcola esempi/sistema_misto.toml --dettaglio
 
 [assistito]
 nome = "Esempio misto"
@@ -9,8 +9,185 @@ data_nascita = 1961-09-12
 gestione = "FPLD"
 data_riferimento = 2026-11-30
 primo_contributo = 1982-03-01
-settimane_totali = 2150
+settimane_totali = 2172
 settimane_figurative = 60
 settimane_figurative_disoccupazione = 40
 settimane_figurative_malattia = 20
+settimane_al_1992 = 564    # dal 1982 al 1992 -> quota A
+settimane_al_1995 = 720    # meno di 936 (18 anni): sistema misto
 retribuzione_annua_futura = 34000.0
+numero_figli = 2
+servizio_militare = false
+altre_gestioni = []
+
+# Retribuzioni imponibili dell'estratto conto, in euro (inventate).
+[[retribuzioni]]
+anno = 1982
+imponibile = 4231
+settimane = 44
+
+[[retribuzioni]]
+anno = 1983
+imponibile = 5300
+
+[[retribuzioni]]
+anno = 1984
+imponibile = 5618
+
+[[retribuzioni]]
+anno = 1985
+imponibile = 5955
+
+[[retribuzioni]]
+anno = 1986
+imponibile = 6312
+
+[[retribuzioni]]
+anno = 1987
+imponibile = 6691
+
+[[retribuzioni]]
+anno = 1988
+imponibile = 7093
+
+[[retribuzioni]]
+anno = 1989
+imponibile = 7518
+
+[[retribuzioni]]
+anno = 1990
+imponibile = 7969
+
+[[retribuzioni]]
+anno = 1991
+imponibile = 8447
+
+[[retribuzioni]]
+anno = 1992
+imponibile = 8954
+
+[[retribuzioni]]
+anno = 1993
+imponibile = 9491
+
+[[retribuzioni]]
+anno = 1994
+imponibile = 10061
+
+[[retribuzioni]]
+anno = 1995
+imponibile = 10665
+
+[[retribuzioni]]
+anno = 1996
+imponibile = 15000
+
+[[retribuzioni]]
+anno = 2000
+imponibile = 16622
+
+[[retribuzioni]]
+anno = 2001
+imponibile = 17054
+
+[[retribuzioni]]
+anno = 2002
+imponibile = 17497
+
+[[retribuzioni]]
+anno = 2003
+imponibile = 17952
+
+[[retribuzioni]]
+anno = 2004
+imponibile = 18419
+
+[[retribuzioni]]
+anno = 2005
+imponibile = 18898
+
+[[retribuzioni]]
+anno = 2006
+imponibile = 19389
+
+[[retribuzioni]]
+anno = 2007
+imponibile = 19894
+
+[[retribuzioni]]
+anno = 2008
+imponibile = 20411
+
+[[retribuzioni]]
+anno = 2009
+imponibile = 20941
+
+[[retribuzioni]]
+anno = 2010
+imponibile = 21486
+
+[[retribuzioni]]
+anno = 2011
+imponibile = 22045
+
+[[retribuzioni]]
+anno = 2012
+imponibile = 22618
+
+[[retribuzioni]]
+anno = 2013
+imponibile = 23206
+
+[[retribuzioni]]
+anno = 2014
+imponibile = 23809
+
+[[retribuzioni]]
+anno = 2015
+imponibile = 24428
+
+[[retribuzioni]]
+anno = 2016
+imponibile = 25063
+
+[[retribuzioni]]
+anno = 2017
+imponibile = 25715
+
+[[retribuzioni]]
+anno = 2018
+imponibile = 26384
+
+[[retribuzioni]]
+anno = 2019
+imponibile = 27070
+
+[[retribuzioni]]
+anno = 2020
+imponibile = 27773
+
+[[retribuzioni]]
+anno = 2021
+imponibile = 28495
+
+[[retribuzioni]]
+anno = 2022
+imponibile = 29236
+
+[[retribuzioni]]
+anno = 2023
+imponibile = 29996
+
+[[retribuzioni]]
+anno = 2024
+imponibile = 30776
+
+[[retribuzioni]]
+anno = 2025
+imponibile = 31577
+
+[[retribuzioni]]
+anno = 2026
+imponibile = 29905
+settimane = 48
+

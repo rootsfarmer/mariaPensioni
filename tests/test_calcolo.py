@@ -83,10 +83,52 @@ def test_importo_contributivo_a_mano():
 def test_retribuzione_futura_pro_rata():
     # Dal 01/12/2026 al 31/12/2026: 31 giorni su 365 di 36.500 € = 3.100 €.
     caso = caso_base(primo_contributo=date(2000, 1, 1), retribuzione_annua_futura=36500)
-    from mariapensioni.contributivo import imponibili_per_anno
+    from mariapensioni.contributivo import anni_di_lavoro
 
-    anni = imponibili_per_anno(caso, date(2026, 12, 31))
-    assert anni[2026][0] == pytest.approx(3100)
+    anni = {a.anno: a for a in anni_di_lavoro(caso, date(2026, 12, 31))}
+    assert anni[2026].imponibile == pytest.approx(3100)
+    assert anni[2026].stimato
+
+
+# --- quote retributive A e B (sistema misto) ----------------------------------------------
+
+
+def test_quote_a_e_b():
+    # 20.000 € l'anno dal 2016 al 2025; 800 settimane al 1992, 900 al 1995; decorrenza 2026.
+    # Quota A: media degli ultimi 5 anni con i coefficienti A (2021-2025):
+    #   20.000 x (1,1646 + 1,0773 + 1,0221 + 1,0140 + 1) / 5 = 21.112 € l'anno;
+    #   21.112 x 800/52 anni x 2% = 6.496,00 € l'anno.
+    # Quota B: media degli ultimi 10 anni con i coefficienti B (2016-2025), somma 11,8027:
+    #   20.000 x 11,8027 / 10 = 23.605,40 €; x 100/52 anni x 2% = 907,90 € l'anno.
+    from mariapensioni.retributivo import calcola_quote
+
+    caso = caso_base(
+        primo_contributo=date(1977, 1, 1),
+        settimane_totali=2000,
+        settimane_al_1992=800,
+        settimane_al_1995=900,
+        data_riferimento=date(2025, 12, 31),
+        retribuzione_annua_futura=0,
+        retribuzioni=[AnnoRetributivo(anno=a, imponibile=20000) for a in range(2016, 2026)],
+    )
+    assert caso.sistema == "misto"
+    a, b = calcola_quote(caso, date(2026, 6, 1), Normativa(), ELABORAZIONE, Avvisi())
+    assert a.retribuzione_media == pytest.approx(21112)
+    assert a.importo_annuo == pytest.approx(21112 * 800 / 52 * 0.02)
+    assert b.retribuzione_media == pytest.approx(23605.4)
+    assert b.importo_annuo == pytest.approx(23605.4 * 100 / 52 * 0.02)
+
+
+def test_misto_confronto_con_opzione():
+    # Nel sistema misto il resoconto riporta anche l'importo con l'opzione contributiva.
+    from mariapensioni.input_caso import leggi_caso
+    from pathlib import Path
+
+    caso = leggi_caso(Path(__file__).parent.parent / "esempi" / "sistema_misto.toml")
+    v = esito(simula(caso, ELABORAZIONE), "vecchiaia")
+    assert v.quote_retributive is not None
+    assert v.importo_mensile > 0 and v.importo_opzione > 0
+    assert any("opzione contributiva" in n for n in v.note)
 
 
 # --- requisiti e date -------------------------------------------------------------------

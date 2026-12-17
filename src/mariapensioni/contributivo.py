@@ -11,6 +11,10 @@ Il calcolo in quattro passi:
 3. Montante = somma dei contributi rivalutati.
 4. Pensione annua = montante x coefficiente di trasformazione dell'età alla decorrenza;
    pensione mensile = annua / 13.
+
+Nel sistema misto la quota C comprende solo i contributi dal 1996 (dal 2012 per chi
+aveva 18 anni al 1995). Con l'opzione contributiva entrano anche gli anni prima del 1996,
+valorizzati come spiegato in `calcola_contributivo`.
 """
 
 from __future__ import annotations
@@ -22,6 +26,17 @@ from .avvisi import Avvisi
 from .date_utils import eta_in_mesi, formatta_mesi
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
+
+
+@dataclass
+class AnnoLavoro:
+    """Un anno di retribuzione: dall'estratto conto o ipotizzato per il futuro."""
+
+    anno: int
+    imponibile: float
+    settimane: float
+    stimato: bool  # True se contiene retribuzione futura ipotizzata
+    aliquota: float | None = None
 
 
 @dataclass
@@ -54,28 +69,39 @@ def _giorni_nell_anno(anno: int) -> int:
     return (date(anno + 1, 1, 1) - date(anno, 1, 1)).days
 
 
-def imponibili_per_anno(caso: Caso, fino_al: date) -> dict[int, tuple[float, bool]]:
-    """Imponibili annui: quelli dell'estratto più la retribuzione futura ipotizzata,
-    pro rata dal giorno dopo la data di riferimento fino a `fino_al` (o alla cessazione)."""
-    anni: dict[int, tuple[float, bool]] = {}
+def anni_di_lavoro(caso: Caso, fino_al: date) -> list[AnnoLavoro]:
+    """Retribuzioni anno per anno: quelle dell'estratto più quelle future ipotizzate.
+
+    Il futuro va dal giorno dopo la data dell'estratto fino a `fino_al` (o alla cessazione),
+    in proporzione ai giorni. Esempio: retribuzione futura 36.500 €, estratto al 30/11/2026:
+    nel 2026 si aggiungono 31 giorni su 365, cioè 3.100 € e 4,4 settimane.
+    """
+    anni: dict[int, AnnoLavoro] = {}
     for r in caso.retribuzioni:
-        if r.anno <= caso.data_riferimento.year:
-            precedente = anni.get(r.anno, (0.0, False))[0]
-            anni[r.anno] = (precedente + r.imponibile, False)
+        if r.anno > caso.data_riferimento.year:
+            continue
+        if r.anno in anni:
+            anni[r.anno].imponibile += r.imponibile
+            anni[r.anno].settimane += r.settimane
+        else:
+            anni[r.anno] = AnnoLavoro(r.anno, r.imponibile, r.settimane, False, r.aliquota)
 
     inizio = caso.data_riferimento + timedelta(days=1)
-    fine = fino_al
-    if caso.data_cessazione is not None:
-        fine = min(fine, caso.data_cessazione)
+    fine = fino_al if caso.data_cessazione is None else min(fino_al, caso.data_cessazione)
     if caso.retribuzione_annua_futura > 0 and fine >= inizio:
         for anno in range(inizio.year, fine.year + 1):
             da = max(inizio, date(anno, 1, 1))
             a = min(fine, date(anno, 12, 31))
-            quota = ((a - da).days + 1) / _giorni_nell_anno(anno)
-            importo = caso.retribuzione_annua_futura * quota
-            precedente, _ = anni.get(anno, (0.0, False))
-            anni[anno] = (precedente + importo, True)
-    return dict(sorted(anni.items()))
+            frazione = ((a - da).days + 1) / _giorni_nell_anno(anno)
+            imponibile = caso.retribuzione_annua_futura * frazione
+            settimane = caso.settimane_annue_future * frazione
+            if anno in anni:
+                anni[anno].imponibile += imponibile
+                anni[anno].settimane += settimane
+                anni[anno].stimato = True
+            else:
+                anni[anno] = AnnoLavoro(anno, imponibile, settimane, True)
+    return [anni[a] for a in sorted(anni)]
 
 
 def fattore_capitalizzazione(
@@ -100,25 +126,53 @@ def fattore_capitalizzazione(
 
 
 def calcola_contributivo(
-    caso: Caso, decorrenza: date, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi
+    caso: Caso,
+    decorrenza: date,
+    normativa: Normativa,
+    ipotesi: Ipotesi,
+    avvisi: Avvisi,
+    dal_anno: int = 1996,
+    mesi_eta_in_piu: int = 0,
 ) -> CalcoloContributivo:
-    """Importo della pensione interamente contributiva con decorrenza indicata."""
+    """Quota contributiva della pensione con la decorrenza indicata.
+
+    - `dal_anno`: primo anno di contributi della quota (1996, oppure 2012 per chi aveva
+      18 anni al 1995). Con l'opzione contributiva si prendono anche gli anni prima del 1996.
+    - `mesi_eta_in_piu`: per il beneficio delle madri si usa il coefficiente di un'età
+      superiore (12 mesi con 1 o 2 figli, 24 con 3 o più).
+
+    Opzione contributiva: i contributi degli anni prima del 1996 valgono
+    imponibile x aliquota x B[anno] / B[1995] (coefficienti della quota B riportati al 1995)
+    e poi si capitalizzano dal 1996 con i tassi ordinari.
+    """
     anno_d = decorrenza.year
     anni_ipotizzati: set[int] = set()
     anni_da_verificare: set[int] = set()
     righe: list[RigaMontante] = []
-    for anno, (imponibile, stimato) in imponibili_per_anno(caso, decorrenza - timedelta(days=1)).items():
-        if anno < 1996 or anno > anno_d:
+    for a in anni_di_lavoro(caso, decorrenza - timedelta(days=1)):
+        prima_del_1996 = a.anno < 1996
+        if a.anno > anno_d:
             continue
-        aliquota = next(
-            (r.aliquota for r in caso.retribuzioni if r.anno == anno and r.aliquota is not None),
-            None,
-        )
-        if aliquota is None:
-            aliquota = normativa.aliquota_computo(caso.gestione, anno)
-        contributi = imponibile * aliquota / 100
-        fattore = fattore_capitalizzazione(anno, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
-        righe.append(RigaMontante(anno, imponibile, aliquota, contributi, fattore, contributi * fattore, stimato))
+        if prima_del_1996 and not caso.opzione_contributiva:
+            continue
+        if not prima_del_1996 and a.anno < dal_anno:
+            continue
+        aliquota = a.aliquota if a.aliquota is not None else normativa.aliquota_computo(caso.gestione, a.anno)
+        contributi = a.imponibile * aliquota / 100
+        if prima_del_1996:
+            rapporto = normativa.rapporto_quota_b_al_1995(a.anno)
+            if rapporto is None:
+                avvisi.aggiungi_anno(
+                    "opzione_senza_coefficiente", a.anno,
+                    "Retribuzione del {anni} senza coefficiente di rivalutazione: esclusa dall'opzione contributiva.",
+                    "Retribuzioni degli anni {anni} senza coefficiente di rivalutazione: escluse dall'opzione contributiva.",
+                )
+                continue
+            contributi *= rapporto
+            fattore = fattore_capitalizzazione(1996, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
+        else:
+            fattore = fattore_capitalizzazione(a.anno, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
+        righe.append(RigaMontante(a.anno, a.imponibile, aliquota, contributi, fattore, contributi * fattore, a.stimato))
 
     percentuale = f"{ipotesi.tasso_capitalizzazione_futuro * 100:.2f}".replace(".", ",")
     for anno in anni_ipotizzati:
@@ -140,7 +194,7 @@ def calcola_contributivo(
 
     montante = sum(r.rivalutati for r in righe)
     eta_mesi = eta_in_mesi(caso.data_nascita, decorrenza)
-    coefficiente = normativa.coefficiente_trasformazione(eta_mesi, anno_d, avvisi)
+    coefficiente = normativa.coefficiente_trasformazione(eta_mesi + mesi_eta_in_piu, anno_d, avvisi)
     importo_annuo = montante * coefficiente / 100
     return CalcoloContributivo(
         decorrenza=decorrenza,
