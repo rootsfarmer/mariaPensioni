@@ -51,6 +51,23 @@ def test_coefficiente_interpolato_per_mesi():
     assert "2031" in avvisi.come_lista()[0]
 
 
+def test_coefficienti_biennio_2025_2026():
+    # Tutti i 15 coefficienti del biennio 2025-2026, dalla tabella allegata al
+    # decreto direttoriale MLPS di concerto con il MEF del 20/11/2024 (definitivo).
+    attesi = {
+        57: 4.204, 58: 4.308, 59: 4.419, 60: 4.536, 61: 4.661,
+        62: 4.795, 63: 4.936, 64: 5.088, 65: 5.250, 66: 5.423,
+        67: 5.608, 68: 5.808, 69: 6.024, 70: 6.258, 71: 6.510,
+    }
+    n = Normativa()
+    for anno in (2025, 2026):
+        avvisi = Avvisi()
+        # Ad anni compiuti non c'è interpolazione: il valore deve essere quello della tabella.
+        letti = {eta: n.coefficiente_trasformazione(eta * 12, anno, avvisi) for eta in attesi}
+        assert letti == pytest.approx(attesi)
+        assert len(avvisi) == 0
+
+
 def test_requisiti_letti_dalle_tabelle():
     n = Normativa()
     vecchiaia = n.prestazioni["vecchiaia"]
