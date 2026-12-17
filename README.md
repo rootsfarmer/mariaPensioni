@@ -31,8 +31,9 @@ pip install -e .
 
 ## Uso
 
-Su Windows basta un doppio clic su `avvia_mariapensioni.bat`: mostra il calcolo di un caso di
-esempio. Trascinando sul file un estratto conto INPS in XML, o il file .toml di un caso, calcola quello.
+Su Windows basta un doppio clic su `avvia_mariapensioni.bat`: nella finestra che si apre si
+trascina l'estratto conto INPS in XML (o il file .toml di un caso) e si preme Invio.
+Scrivendo E si vede un caso di esempio.
 
 Dalla riga di comando:
 
