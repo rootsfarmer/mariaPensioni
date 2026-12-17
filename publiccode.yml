@@ -2,7 +2,7 @@
 publiccodeYmlVersion: "0.4"
 name: mariaPensioni
 url: "https://github.com/rootsfarmer/mariaPensioni"
-softwareVersion: "0.1.0"
+softwareVersion: "0.2.0"
 releaseDate: "2026-12-17"
 platforms:
   - windows

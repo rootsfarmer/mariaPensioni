@@ -5,4 +5,4 @@ Il programma porta il nome di Maria Linciano, a cui è dedicato.
 Distribuito con licenza GNU GPL-3.0 o successiva (file LICENSE).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

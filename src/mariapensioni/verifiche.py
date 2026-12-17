@@ -31,8 +31,8 @@ def _benefici_madri_contributive(n_figli: int) -> str:
     return (
         f"Con {n_figli} figl{'io' if n_figli == 1 else 'i'} spetta, in alternativa: anticipo dell'età "
         f"di vecchiaia di {anticipo} mesi, oppure coefficiente di trasformazione dell'età superiore "
-        f"di {anni_coeff} ann{'o' if anni_coeff == 1 else 'i'}. Calcolare entrambe le ipotesi e scegliere "
-        "la più conveniente (calcolo automatico previsto nella versione 0.2)."
+        f"di {anni_coeff} ann{'o' if anni_coeff == 1 else 'i'}. Entrambe le ipotesi sono calcolate nelle note "
+        "delle prestazioni: scegliere la più conveniente."
     )
 
 

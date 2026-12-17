@@ -13,10 +13,8 @@ La pensione retributiva di ogni quota è, in breve:
 
 Esempio: media rivalutata 30.000 €, 10 anni in quota A -> 30.000 x 10 x 2% = 6.000 € l'anno.
 
-Limiti di questa versione (segnalati nel resoconto):
-- il rendimento è sempre 2%: le aliquote più basse per le retribuzioni sopra il tetto
-  pensionabile non sono ancora applicate;
-- nessuna integrazione al trattamento minimo.
+Il 2% vale fino al tetto pensionabile (56.224 € nel 2026); la parte di retribuzione che lo
+supera rende di meno, per fasce (tabella `dati/rendimenti.toml`).
 """
 
 from __future__ import annotations
@@ -29,7 +27,6 @@ from .contributivo import AnnoLavoro, anni_di_lavoro
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
 
-RENDIMENTO_ANNUO = 0.02  # 2% per ogni anno di contribuzione
 SETTIMANE_MASSIME = 2080  # 40 anni
 SETTIMANE_15_ANNI = 780
 
@@ -121,11 +118,11 @@ def calcola_quote(
     else:
         media_b, usate_b = retribuzione_media(anni, 520, "B", anno_d, normativa, ipotesi, avvisi)
 
-    avvisi.aggiungi(
-        "Quote A e B con rendimento del 2% annuo: le aliquote ridotte per le retribuzioni sopra "
-        "il tetto pensionabile e l'integrazione al trattamento minimo non sono ancora applicate."
-    )
+    # Rendimento: 2% fino al tetto dell'anno di decorrenza, meno sulla parte che lo supera.
+    tetto = normativa.tetto_pensionabile(anno_d, ipotesi.inflazione_futura, avvisi)
+    per_anno_a = normativa.rendimento_annuo("A", media_a, tetto)
+    per_anno_b = normativa.rendimento_annuo("B", media_b, tetto)
     return [
-        Quota("A", settimane_a, usate_a, media_a, media_a * settimane_a / 52 * RENDIMENTO_ANNUO),
-        Quota("B", settimane_b, usate_b, media_b, media_b * settimane_b / 52 * RENDIMENTO_ANNUO),
+        Quota("A", settimane_a, usate_a, media_a, per_anno_a * settimane_a / 52),
+        Quota("B", settimane_b, usate_b, media_b, per_anno_b * settimane_b / 52),
     ]

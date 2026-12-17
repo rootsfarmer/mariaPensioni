@@ -51,6 +51,7 @@ class EsitoPrestazione:
     calcolo: CalcoloContributivo | None = None  # quota contributiva (o tutta la pensione)
     quote_retributive: list[Quota] | None = None  # quote A e B, solo sistema misto/retributivo
     importo_opzione: float | None = None  # mensile con l'opzione contributiva, per confronto
+    importo_integrato: float | None = None  # con l'integrazione al minimo, se spetta per i redditi
     note: list[str] = field(default_factory=list)
 
 
@@ -224,6 +225,80 @@ def importo_con_opzione(
     return calcola_contributivo(copia, data_dec, normativa, ipotesi, Avvisi()).importo_mensile
 
 
+def nota_integrazione_minimo(importo: float, minimo: float) -> str:
+    """Nota sull'integrazione al trattamento minimo (art. 6 L. 638/1983).
+
+    Spetta solo a chi ha contributi prima del 1996 e dipende dai redditi dell'anno,
+    che il programma non conosce: per questo è una nota, non un calcolo automatico.
+    """
+    return (
+        f"Importo inferiore al trattamento minimo ({formatta_euro(minimo)}): l'integrazione fino a "
+        f"{formatta_euro(minimo)} spetta per intero con redditi personali fino al minimo annuo "
+        f"(coniugali fino a 3 volte), in parte fino a 2 volte (coniugali fino a 4). Verificare i redditi."
+    )
+
+
+# =========================================================================================
+# BENEFICI PER LE MADRI (art. 1, c. 40, L. 335/1995)
+# =========================================================================================
+
+
+def note_benefici_madri(
+    caso: Caso,
+    prestazione: Prestazione,
+    periodo: Periodo,
+    esito: EsitoPrestazione,
+    normativa: Normativa,
+    ipotesi: Ipotesi,
+) -> list[str]:
+    """Le due alternative per le madri con calcolo contributivo, già calcolate.
+
+    1. Anticipo dell'età di 4 mesi per figlio, al massimo 12 (solo pensione di vecchiaia).
+    2. Coefficiente di trasformazione dell'età superiore: +1 anno con 1 o 2 figli, +2 con 3 o più.
+    Si sceglie l'una o l'altra: il programma le mostra entrambe con date e importi.
+    """
+    figli = caso.numero_figli or 0
+    if caso.sesso != "F" or figli == 0 or not caso.calcolo_contributivo or esito.calcolo is None:
+        return []
+    note = []
+
+    # Alternativa 2: coefficiente di un'età superiore, stessa decorrenza.
+    anni_in_piu = 1 if figli <= 2 else 2
+    con_coeff = calcola_contributivo(
+        caso, esito.decorrenza, normativa, ipotesi, Avvisi(), mesi_eta_in_piu=12 * anni_in_piu
+    )
+    vantaggio = con_coeff.importo_mensile - esito.calcolo.importo_mensile
+    if vantaggio < 0.01:
+        # Oltre i 71 anni il coefficiente non cresce più: il beneficio non dà nulla.
+        return []
+    note.append(
+        f"Beneficio madri, coefficiente dell'età +{anni_in_piu} ann{'o' if anni_in_piu == 1 else 'i'}: "
+        f"{formatta_euro(con_coeff.importo_mensile)} al mese dal {formatta_data(esito.decorrenza)} "
+        f"(+{formatta_euro(vantaggio)})."
+    )
+
+    # Alternativa 1: anticipo dell'età, solo per la vecchiaia.
+    if prestazione.codice == "vecchiaia" and periodo.eta is not None:
+        mesi_anticipo = min(4 * figli, 12)
+        eta_ridotta = periodo.eta["F"].in_mesi - mesi_anticipo
+        data_eta = aggiungi_mesi(caso.data_nascita, eta_ridotta)
+        data_contributi = data_raggiungimento(
+            caso, settimane_utili(caso, prestazione.contributi_considerati), periodo.contributi["F"].in_settimane
+        )
+        if data_contributi is not None:
+            data_mat = max(data_eta, data_contributi)
+            data_dec = max(decorrenza(prestazione, data_mat), primo_del_mese_successivo(ipotesi.data_elaborazione))
+            if data_dec < esito.decorrenza:
+                anticipata = calcola_contributivo(caso, data_dec, normativa, ipotesi, Avvisi())
+                note.append(
+                    f"Beneficio madri, anticipo dell'età di {mesi_anticipo} mesi: decorrenza "
+                    f"{formatta_data(data_dec)}, {formatta_euro(anticipata.importo_mensile)} al mese "
+                    "(verificare che l'importo raggiunga l'assegno sociale)."
+                )
+    note.append("Le due agevolazioni per le madri sono alternative: scegliere la più conveniente.")
+    return note
+
+
 # =========================================================================================
 # IMPORTO MINIMO
 # =========================================================================================
@@ -366,6 +441,7 @@ def verifica_prestazione(
     esito.calcolo = calcolo
     if caso.contributivo_puro:
         esito.importo_mensile = calcolo.importo_mensile
+        esito.note.extend(note_benefici_madri(caso, prestazione, periodo, esito, normativa, ipotesi))
     else:
         esito.quote_retributive = quote
         esito.importo_mensile = importo_retributivo
@@ -380,4 +456,10 @@ def verifica_prestazione(
                 f"({formatta_euro(abs(differenza))} {'in più' if differenza > 0 else 'in meno'}). "
                 "Possibile con almeno 15 anni di contributi, di cui 5 dal 1996."
             )
+        # Integrazione al minimo: solo per chi ha contributi prima del 1996.
+        if importo_retributivo is not None:
+            minimo = normativa.trattamento_minimo(data_dec.year, avvisi)
+            if importo_retributivo < minimo:
+                esito.importo_integrato = minimo
+                esito.note.append(nota_integrazione_minimo(importo_retributivo, minimo))
     return esito

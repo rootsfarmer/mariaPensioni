@@ -124,6 +124,11 @@ class Normativa:
         }
         self._maggiorazione_quota_b = riv["maggiorazione_quota_b"] / 100
 
+        ren = leggi("rendimenti.toml")
+        self._tetto = {int(k): float(v) for k, v in ren["tetto"].items()}
+        self._fasce = {"A": ren["quota_a"], "B": ren["quota_b"]}
+        self._fonte_tetto = ren["fonte_tetto"]
+
         aliq = leggi("aliquote.toml")
         self._aliquote = {
             nome: sorted(g["periodi"], key=lambda p: p["dal"]) for nome, g in aliq["gestioni"].items()
@@ -136,6 +141,7 @@ class Normativa:
             "importi": imp["aggiornato"],
             "rivalutazione delle retribuzioni": riv["aggiornato"],
             "aliquote": aliq["aggiornato"],
+            "rendimenti e tetto pensionabile": ren["aggiornato"],
         }
 
     @staticmethod
@@ -277,6 +283,46 @@ class Normativa:
 
     def trattamento_minimo(self, anno: int, avvisi: Avvisi) -> float:
         return self._importo_anno(self._trattamento_minimo, "del trattamento minimo", anno, avvisi)
+
+    # --- rendimenti delle quote A e B -----------------------------------------------------
+
+    def tetto_pensionabile(self, anno: int, inflazione: float, avvisi: Avvisi) -> float:
+        """Prima fascia di retribuzione pensionabile dell'anno (annua).
+
+        Per gli anni dopo l'ultimo in tabella si prolunga con l'inflazione ipotizzata.
+        Esempio: tetto 2026 = 56.224 €, inflazione 1,5%: nel 2028 = 56.224 x 1,015 x 1,015.
+        """
+        if anno in self._tetto:
+            return self._tetto[anno]
+        ultimo = max(self._tetto)
+        if anno < min(self._tetto):
+            avvisi.aggiungi_anno(
+                "tetto_passato", anno,
+                f"Tetto pensionabile del {{anni}} non in tabella: usato quello del {min(self._tetto)}.",
+                f"Tetto pensionabile degli anni {{anni}} non in tabella: usato quello del {min(self._tetto)}.",
+            )
+            return self._tetto[min(self._tetto)]
+        avvisi.aggiungi_anno(
+            "tetto_futuro", anno,
+            f"Tetto pensionabile del {{anni}} non ancora pubblicato: prolungato quello del {ultimo} con l'inflazione ipotizzata.",
+            f"Tetto pensionabile degli anni {{anni}} non ancora pubblicato: prolungato quello del {ultimo} con l'inflazione ipotizzata.",
+        )
+        return self._tetto[ultimo] * (1 + inflazione) ** (anno - ultimo)
+
+    def rendimento_annuo(self, quota: str, retribuzione: float, tetto: float) -> float:
+        """Euro di pensione annua per ogni anno di contributi, applicando le fasce.
+
+        Esempio quota A, retribuzione 70.000 €, tetto 56.224 €:
+        56.224 x 2% + (70.000 - 56.224) x 1,5% = 1.124,48 + 206,64 = 1.331,12 € per anno.
+        """
+        totale = 0.0
+        inizio = 0.0
+        for fascia in self._fasce[quota]:
+            fine = fascia["fino_a"] * tetto if "fino_a" in fascia else float("inf")
+            if retribuzione > inizio:
+                totale += (min(retribuzione, fine) - inizio) * fascia["aliquota"] / 100
+            inizio = fine
+        return totale
 
     # --- aliquote ------------------------------------------------------------------------
 

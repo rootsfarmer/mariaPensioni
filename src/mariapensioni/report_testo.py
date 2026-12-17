@@ -54,8 +54,8 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
         if e.soglia_importo is not None:
             a(f"    Soglia di importo richiesta: {formatta_euro(e.soglia_importo)}")
         for q in e.quote_retributive or []:
-            a(f"    Quota {q.nome}: {_numero(q.anni, 1)} anni x 2% x media rivalutata "
-              f"{formatta_euro(q.retribuzione_media)} = {formatta_euro(q.importo_annuo)} l'anno "
+            a(f"    Quota {q.nome}: {_numero(q.anni, 1)} anni, media rivalutata "
+              f"{formatta_euro(q.retribuzione_media)} -> {formatta_euro(q.importo_annuo)} l'anno "
               f"({formatta_euro(q.importo_annuo / 13)} al mese)")
         if e.calcolo is not None:
             k = e.calcolo

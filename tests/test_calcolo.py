@@ -119,6 +119,51 @@ def test_quote_a_e_b():
     assert b.importo_annuo == pytest.approx(23605.4 * 100 / 52 * 0.02)
 
 
+def test_rendimento_sopra_il_tetto():
+    # Quota A, 70.000 €, tetto 56.224 €: 56.224 x 2% + 13.776 x 1,5% = 1.331,12 € per anno.
+    n = Normativa()
+    assert n.rendimento_annuo("A", 70000, 56224) == pytest.approx(1124.48 + 206.64)
+    # Quota B, 120.000 €: 2% fino a 56.224; 1,6% fino a 74.777,92; 1,35% fino a 93.331,84;
+    # 1,1% fino a 106.825,60; 0,9% oltre.
+    atteso = (56224 * 0.02 + (74777.92 - 56224) * 0.016 + (93331.84 - 74777.92) * 0.0135
+              + (106825.6 - 93331.84) * 0.011 + (120000 - 106825.6) * 0.009)
+    assert n.rendimento_annuo("B", 120000, 56224) == pytest.approx(atteso)
+    # Sotto il tetto: sempre il 2%.
+    assert n.rendimento_annuo("A", 30000, 56224) == pytest.approx(600)
+
+
+def test_benefici_madri():
+    # Donna contributiva con 2 figli: il resoconto mostra le due alternative.
+    caso = caso_base(
+        sesso="F",
+        data_nascita=date(1960, 3, 1),
+        primo_contributo=date(1996, 1, 1),
+        settimane_totali=1500,
+        numero_figli=2,
+        retribuzioni=[AnnoRetributivo(anno=a, imponibile=30000) for a in range(1996, 2027)],
+    )
+    v = esito(simula(caso, ELABORAZIONE), "vecchiaia")
+    note = " ".join(v.note)
+    assert "coefficiente dell'età +1 anno" in note
+    assert "anticipo dell'età di 8 mesi" in note
+
+
+def test_integrazione_al_minimo():
+    # Misto con retribuzioni basse: pensione sotto il minimo -> nota sull'integrazione.
+    caso = caso_base(
+        primo_contributo=date(1990, 1, 1),
+        settimane_totali=1100,
+        settimane_al_1992=156,
+        settimane_al_1995=312,
+        retribuzione_annua_futura=6000,
+        retribuzioni=[AnnoRetributivo(anno=a, imponibile=6000) for a in range(1990, 2027)],
+    )
+    v = esito(simula(caso, ELABORAZIONE), "vecchiaia")
+    assert v.importo_mensile < 611.85
+    assert v.importo_integrato is not None
+    assert any("trattamento minimo" in n for n in v.note)
+
+
 def test_misto_confronto_con_opzione():
     # Nel sistema misto il resoconto riporta anche l'importo con l'opzione contributiva.
     from mariapensioni.input_caso import leggi_caso

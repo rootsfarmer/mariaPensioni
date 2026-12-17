@@ -1,0 +1,43 @@
+# Aliquote di rendimento delle quote retributive A e B, per fasce di retribuzione.
+#
+# Fino al "tetto" (prima fascia di retribuzione pensionabile) si ha il 2% l'anno;
+# la parte di retribuzione sopra il tetto rende meno. Le fasce sono multipli del tetto:
+# esempio quota A, tetto 56.224 €: fino a 56.224 € il 2%, da 56.224 a 74.778 € (1,33 volte)
+# l'1,5%, e così via.
+# Il tetto cambia ogni anno: per gli anni non in tabella il programma usa l'ultimo
+# disponibile, prolungato con l'inflazione ipotizzata, e lo segnala.
+
+aggiornato = 2026-12-17
+fonte_tetto = "circ. INPS 14 del 09/02/2026 e 27 dell'11/03/2026 (prima fascia di retribuzione pensionabile)"
+fonte_aliquote = "quota A: art. 21 L. 67/1988; quota B: art. 12 L. 438/1992"
+
+[tetto]
+2026 = 56224.00
+
+# Ogni fascia: fino a quante volte il tetto (ultima fascia senza limite) e aliquota annua in %.
+[[quota_a]]
+fino_a = 1.0
+aliquota = 2.0
+[[quota_a]]
+fino_a = 1.33
+aliquota = 1.5
+[[quota_a]]
+fino_a = 1.66
+aliquota = 1.25
+[[quota_a]]
+aliquota = 1.0
+
+[[quota_b]]
+fino_a = 1.0
+aliquota = 2.0
+[[quota_b]]
+fino_a = 1.33
+aliquota = 1.6
+[[quota_b]]
+fino_a = 1.66
+aliquota = 1.35
+[[quota_b]]
+fino_a = 1.90
+aliquota = 1.10
+[[quota_b]]
+aliquota = 0.90
