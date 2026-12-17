@@ -31,6 +31,11 @@ def formatta_data(d: date | None) -> str:
     return d.strftime("%d/%m/%Y") if d else "-"
 
 
+def formatta_mese(d: date | None) -> str:
+    """Solo mese e anno, senza il giorno: '07/2029' (resoconto anonimo)."""
+    return d.strftime("%m/%Y") if d else "-"
+
+
 def formatta_mesi(mesi: int) -> str:
     anni, resto = divmod(mesi, 12)
     parti = []

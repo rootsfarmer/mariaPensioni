@@ -7,7 +7,7 @@ from dataclasses import asdict
 from datetime import date
 
 from . import __version__
-from .date_utils import formatta_data, formatta_euro, settimane_in_anni_mesi
+from .date_utils import formatta_data, formatta_euro, formatta_mese, formatta_mesi, settimane_in_anni_mesi
 from .simulazione import Risultato
 
 
@@ -34,11 +34,16 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     a("=" * 72)
     a(f"  {NOME_PROGRAMMA} {__version__}  ·  {DEDICA}")
     a("=" * 72)
-    a("SIMULAZIONE PENSIONE")
+    a("SIMULAZIONE PENSIONE" + (" — resoconto senza dati anagrafici" if r.anonimo else ""))
     a(f"Data di elaborazione: {formatta_data(r.ipotesi.data_elaborazione)}")
     a("")
     a("POSIZIONE")
-    a(f"  Assistito: {c.nome} ({'uomo' if c.sesso == 'M' else 'donna'}), nato/a il {formatta_data(c.data_nascita)}")
+    sesso = "uomo" if c.sesso == "M" else "donna"
+    eta = formatta_mesi(r.eta_alla_elaborazione_mesi)
+    if r.anonimo:
+        a(f"  Assistito: dati anagrafici omessi ({sesso}), {eta} alla data di elaborazione")
+    else:
+        a(f"  Assistito: {c.nome} ({sesso}), nato/a il {formatta_data(c.data_nascita)}, {eta}")
     a(f"  Gestione: {c.gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
       f"    Sistema: {c.sistema}")
     a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
@@ -63,7 +68,9 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
         if e.fonte_requisiti:
             a(f"    Fonte requisiti: {e.fonte_requisiti}")
         if e.data_maturazione:
-            a(f"    Maturazione: {formatta_data(e.data_maturazione)}    Decorrenza: {formatta_data(e.decorrenza)}")
+            # nel resoconto anonimo solo mese e anno: il giorno farebbe risalire alla nascita
+            maturazione = formatta_mese(e.data_maturazione) if r.anonimo else formatta_data(e.data_maturazione)
+            a(f"    Maturazione: {maturazione}    Decorrenza: {formatta_data(e.decorrenza)}")
         if e.importo_mensile is not None:
             a(f"    Importo lordo mensile (13 mensilità): {formatta_euro(e.importo_mensile)}")
         if e.soglia_importo is not None:
@@ -120,4 +127,9 @@ def _serializza(valore):
 def resoconto_json(r: Risultato) -> str:
     dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
     dati.update(asdict(r))
+    if r.anonimo:
+        # solo anno e mese della maturazione: il giorno farebbe risalire alla data di nascita
+        for e in dati["esiti"]:
+            if e["data_maturazione"]:
+                e["data_maturazione"] = e["data_maturazione"].strftime("%Y-%m")
     return json.dumps(dati, default=_serializza, ensure_ascii=False, indent=2)

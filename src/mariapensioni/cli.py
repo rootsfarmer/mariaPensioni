@@ -11,6 +11,7 @@ import sys
 from datetime import date
 
 from . import __version__
+from .anonimo import anonimizza
 from .input_caso import leggi_caso
 from .modelli import Ipotesi
 from .report_testo import resoconto_json, resoconto_testo
@@ -36,6 +37,10 @@ def _crea_parser() -> argparse.ArgumentParser:
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
     calcola.add_argument("--json", action="store_true", help="risultato in formato JSON")
     calcola.add_argument("--dettaglio", action="store_true", help="mostra il montante anno per anno")
+    calcola.add_argument(
+        "--anonimo", action="store_true",
+        help="toglie nome e date di nascita dal risultato (es. per darlo a un'IA o a un collega)",
+    )
     calcola.add_argument(
         "--tasso-futuro", type=float, default=3.0,
         help="tasso annuo di capitalizzazione ipotizzato per gli anni non pubblicati, in %% (predefinito 3,0)",
@@ -85,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as errore:
             print(f"Errore: {errore}", file=sys.stderr)
             return 2
+        if args.anonimo:
+            risultato = anonimizza(risultato)
         print(resoconto_json(risultato) if args.json else resoconto_testo(risultato, dettaglio=args.dettaglio))
     return 0
 

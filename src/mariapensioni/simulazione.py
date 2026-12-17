@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .avvisi import Avvisi
+from .date_utils import eta_in_mesi
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
@@ -28,6 +29,8 @@ class Risultato:
     avvisi: list[str]
     aggiornamenti_tabelle: dict[str, date]
     avvertenza: str = AVVERTENZA
+    eta_alla_elaborazione_mesi: int = 0  # età dell'assistito, in mesi compiuti
+    anonimo: bool = False  # True: tolti nome e date di nascita (vedi anonimo.py)
 
 
 def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | None = None) -> Risultato:
@@ -68,4 +71,5 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         verifiche=verifiche,
         avvisi=avvisi.come_lista(),
         aggiornamenti_tabelle=normativa.aggiornamenti,
+        eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
     )

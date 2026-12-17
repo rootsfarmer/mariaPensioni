@@ -37,7 +37,13 @@ mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante ann
 mariapensioni calcola esempi/sistema_misto.toml --json            # risultato in JSON
 mariapensioni importa estratto.xml -o caso.toml                   # dall'estratto conto INPS in XML
 mariapensioni calcola estratto.xml                                # calcolo diretto dall'estratto XML
+mariapensioni calcola estratto.xml --json --anonimo               # senza nome né date di nascita
 ```
+
+Con `--anonimo` il risultato non contiene nome, data di nascita e date di nascita dei figli,
+e le date di maturazione compaiono solo come mese e anno (dal giorno si risalirebbe al
+compleanno). Restano età, contributi e importi. È la forma da usare quando il risultato
+va dato a un'IA o a chi non deve sapere chi è l'assistito.
 
 Il caso si descrive in un file di testo: vedi i modelli commentati nella cartella [esempi](esempi).
 In alternativa si parte dall'estratto conto contributivo in XML scaricato dal sito INPS:
