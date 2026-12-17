@@ -14,7 +14,7 @@ from . import __version__
 from .anonimo import anonimizza
 from .input_caso import leggi_caso
 from .modelli import Ipotesi
-from .report_testo import LINK_DONAZIONI, resoconto_json, resoconto_testo
+from .report_testo import DEDICA, LINK_DONAZIONI, NOME_PROGRAMMA, resoconto_json, resoconto_testo
 from .simulazione import simula
 from .sintesi import sintesi_json
 
@@ -35,6 +35,13 @@ def _crea_parser() -> argparse.ArgumentParser:
     )
     importa.add_argument("estratto", help="estratto conto in formato XML scaricato dal sito INPS")
     importa.add_argument("-o", "--uscita", help="file TOML da creare (se manca, il caso viene stampato a video)")
+    importa.add_argument(
+        "--ecocert", help="ECOCERT in PDF della stessa persona: controlla le settimane con quelle certificate"
+    )
+
+    ecocert = sotto.add_parser("ecocert", help="legge il riepilogo delle settimane da un ECOCERT INPS in PDF")
+    ecocert.add_argument("pdf", help="ECOCERT (estratto conto certificativo) in PDF, non scansionato")
+    ecocert.add_argument("--json", action="store_true", help="risultato in formato JSON")
 
     calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML o XML")
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
@@ -67,6 +74,7 @@ def _crea_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")  # anche i messaggi d'errore con le lettere accentate
     args = _crea_parser().parse_args(argv)
     if args.comando == "importa":
         from xml.etree.ElementTree import ParseError
@@ -78,6 +86,13 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, ParseError) as errore:
             print(f"Errore nella lettura dell'estratto: {errore}", file=sys.stderr)
             return 2
+        if args.ecocert:
+            from .ecocert import applica_ecocert, leggi_ecocert
+
+            try:
+                applica_ecocert(dati, note, leggi_ecocert(args.ecocert))
+            except (OSError, ValueError) as errore:
+                note.append(f"ECOCERT non usato: {errore}.")
         testo = dati_in_toml(dati, note)
         if args.uscita:
             with open(args.uscita, "w", encoding="utf-8") as f:
@@ -88,6 +103,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(testo)
         return 0
+    if args.comando == "ecocert":
+        return _mostra_ecocert(args)
     if args.comando == "calcola":
         try:
             caso = leggi_caso(args.caso)
@@ -118,3 +135,38 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def _mostra_ecocert(args) -> int:
+    """Stampa il riepilogo delle settimane certificate (comando "ecocert")."""
+    import json
+
+    from .ecocert import leggi_ecocert
+
+    try:
+        riepiloghi = leggi_ecocert(args.pdf)
+    except (OSError, ValueError) as errore:
+        print(f"Errore nella lettura dell'ECOCERT: {errore}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps([
+            {"programma": f"mariaPensioni {__version__}", "gestione": r.gestione, "prestazione": r.prestazione,
+             "dal": r.dal.isoformat() if not r.nota else None, "al": r.al.isoformat() if not r.nota else None,
+             "collegato_eta": r.totale_collegato, "in_alternativa_eta": r.totale_alternativa,
+             "voci": {v: list(n) for v, n in r.voci.items()}, "nota": r.nota or None}
+            for r in riepiloghi
+        ], ensure_ascii=False))
+        return 0
+    print(f"{NOME_PROGRAMMA} - {DEDICA}")
+    print("Riepilogo ECOCERT (settimane certificate dall'INPS)")
+    for r in riepiloghi:
+        print()
+        if r.nota:
+            print(f"Gestione {r.gestione}: {r.nota}")
+            continue
+        print(f"Gestione {r.gestione}, pensione {r.prestazione}, contributi dal {r.dal:%d/%m/%Y} al {r.al:%d/%m/%Y}")
+        print(f"  {'Tipo di contribuzione':<46} {'con l eta':>10} {'senza eta':>10}")
+        for voce, (collegato, alternativa) in r.voci.items():
+            print(f"  {voce[:46]:<46} {collegato:>10} {alternativa:>10}")
+        print(f"  {'Totale (somma controllata)':<46} {r.totale_collegato:>10} {r.totale_alternativa:>10}")
+    return 0

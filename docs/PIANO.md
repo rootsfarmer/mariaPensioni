@@ -38,7 +38,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 | 0.2 | Sistema misto e retributivo (quote A e B); **benefici per le madri** nel contributivo (anticipo di 4 mesi per figlio o coefficiente maggiorato, entrambi calcolati); **confronto misto / opzione contributiva**; rendimenti ridotti sopra il tetto; nota sull'integrazione al minimo | fatta |
 | 0.2.x | Server MCP: il programma usabile direttamente da un'IA (Claude e altre), per risparmiare token | fatta |
 | 0.3 | Artigiani, commercianti, Gestione Separata; computo in Gestione Separata (con confronto automatico) | fatta |
-| 0.4 | Import ECOCERT da PDF; controllo automatico dei buchi intorno alle nascite dei figli | |
+| 0.4 | Import ECOCERT da PDF (riepilogo controllato sul totale; scansioni rifiutate); controllo automatico dei buchi intorno alle nascite dei figli | ECOCERT fatto; buchi intorno alle nascite da fare |
 | 0.5 | Dipendenti pubblici; **confronto cumulo / totalizzazione / ricongiunzione** | |
 | 0.6 | Netto (IRPEF, addizionali, detrazioni), integrazione al minimo, maggiorazioni | |
 | 1.0 | GUI PySide6, prospetto PDF, installer | |

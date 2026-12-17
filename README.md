@@ -5,7 +5,7 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 
 > Le simulazioni sono indicative. Requisiti e importi definitivi sono stabiliti dall'INPS.
 
-## Cosa fa (versione 0.3)
+## Cosa fa (versione 0.4)
 
 - Verifica il diritto per vecchiaia, vecchiaia contributiva (71 anni), anticipata ordinaria e
   anticipata contributiva (64 anni), con i requisiti 2026, 2027 e 2028.
@@ -33,6 +33,9 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   sposta la data dell'anticipata (mostra anche la data senza quel vincolo).
 - Legge l'estratto conto contributivo INPS in formato XML, per creare il file del caso o
   per calcolare direttamente.
+- Legge il riepilogo dell'**ECOCERT** (estratto conto certificativo) in PDF: le settimane
+  certificate dall'INPS controllano quelle ricavate dall'XML. Il riepilogo si usa solo se la
+  somma delle voci è uguale al totale stampato; le scansioni vengono rifiutate, mai indovinate.
 - Elenca le **verifiche da fare** e le domande da porre all'assistito (figli e maternità,
   servizio militare, altre gestioni, convenienza del sistema di calcolo).
 - Mostra sempre le ipotesi usate e la data di aggiornamento delle tabelle normative.
@@ -48,6 +51,7 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 source .venv/bin/activate       # Linux
 pip install -e .
+pip install -e ".[pdf]"         # facoltativo: per leggere l'ECOCERT in PDF
 ```
 
 ## Uso
@@ -63,6 +67,8 @@ mariapensioni calcola esempi/contributivo_puro.toml
 mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante anno per anno
 mariapensioni calcola esempi/sistema_misto.toml --json            # risultato in JSON
 mariapensioni importa estratto.xml -o caso.toml                   # dall'estratto conto INPS in XML
+mariapensioni importa estratto.xml --ecocert ecocert.pdf -o caso.toml  # con il controllo dell'ECOCERT
+mariapensioni ecocert ecocert.pdf                                 # solo il riepilogo dell'ECOCERT
 mariapensioni calcola estratto.xml                                # calcolo diretto dall'estratto XML
 mariapensioni calcola estratto.xml --json --anonimo               # senza nome né date di nascita
 ```
