@@ -20,6 +20,16 @@ class AnnoRetributivo:
 
 
 @dataclass(kw_only=True)
+class ContributiAnno:
+    """Settimane di un anno in una gestione, per i grafici della situazione contributiva."""
+
+    anno: int
+    gestione: str  # FPLD, COM, ART, EXT...
+    effettive: float = 0  # lavoro
+    figurative: float = 0  # disoccupazione, malattia, maternità...
+
+
+@dataclass(kw_only=True)
 class Caso:
     """Posizione contributiva dell'assistito."""
 
@@ -47,6 +57,8 @@ class Caso:
     servizio_militare: bool | None = None  # True se svolto (già in estratto o da accreditare)
     altre_gestioni: list[str] | None = None  # [] = nessuna altra gestione
     retribuzioni: list[AnnoRetributivo] = field(default_factory=list)
+    # Settimane anno per anno e per gestione (dall'estratto XML): servono solo ai grafici.
+    contributi_per_anno: list[ContributiAnno] = field(default_factory=list)
     retribuzione_annua_futura: float = 0.0
     settimane_annue_future: float = 52.0
     data_cessazione: date | None = None  # None: lavora fino alla pensione

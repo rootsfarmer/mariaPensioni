@@ -43,6 +43,7 @@ class EsitoPrestazione:
     esito: str  # "maturabile", "già maturato", "non maturabile", "non applicabile"
     requisito_eta: str | None = None
     requisito_contributi: str | None = None
+    requisito_settimane: int | None = None  # lo stesso requisito in settimane (per i grafici)
     fonte_requisiti: str | None = None
     data_maturazione: date | None = None
     decorrenza: date | None = None
@@ -253,6 +254,12 @@ def _durata_da_mesi(mesi: int) -> Durata:
     return Durata(anni=mesi // 12, mesi=mesi % 12)
 
 
+def _requisito_contributi(periodo: Periodo, caso: Caso) -> tuple[str, int]:
+    """Requisito contributivo in parole ("20 anni") e in settimane (1040)."""
+    durata = periodo.contributi[caso.sesso]
+    return str(durata), durata.in_settimane
+
+
 def nota_integrazione_minimo(importo: float, minimo: float) -> str:
     """Nota sull'integrazione al trattamento minimo (art. 6 L. 638/1983).
 
@@ -382,7 +389,7 @@ def verifica_prestazione(
     if data_mat is None:
         esito.esito = "non maturabile"
         esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
-        esito.requisito_contributi = str(periodo.contributi[caso.sesso])
+        esito.requisito_contributi, esito.requisito_settimane = _requisito_contributi(periodo, caso)
         esito.fonte_requisiti = periodo.fonte
         if caso.data_cessazione is not None:
             esito.note.append(
@@ -447,7 +454,7 @@ def verifica_prestazione(
             avvisi.unisci(avvisi_calcolo)
             esito.esito = "non maturabile"
             esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
-            esito.requisito_contributi = str(periodo.contributi[caso.sesso])
+            esito.requisito_contributi, esito.requisito_settimane = _requisito_contributi(periodo, caso)
             esito.fonte_requisiti = periodo.fonte
             esito.note.append(
                 f"Importo stimato ({formatta_euro(calcolo.importo_mensile)}) inferiore alla soglia "
@@ -471,7 +478,7 @@ def verifica_prestazione(
 
     # --- 5. Risultato -------------------------------------------------------------------
     esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
-    esito.requisito_contributi = str(periodo.contributi[caso.sesso])
+    esito.requisito_contributi, esito.requisito_settimane = _requisito_contributi(periodo, caso)
     esito.fonte_requisiti = periodo.fonte
     esito.esito = "già maturato" if gia_maturato else "maturabile"
     esito.data_maturazione = data_mat

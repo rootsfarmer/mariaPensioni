@@ -3,12 +3,25 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from dataclasses import asdict
 from datetime import date
 
 from . import __version__
 from .date_utils import formatta_data, formatta_euro, formatta_mese, formatta_mesi, settimane_in_anni_mesi
+from .grafici import grafici_situazione
 from .simulazione import Risultato
+
+LARGHEZZA_RIGA = 110  # le righe più lunghe vanno a capo, così si leggono in ogni finestra
+
+
+def _a_capo(riga: str) -> list[str]:
+    """Spezza una riga lunga mantenendo il rientro (le righe a capo rientrano di 2 spazi)."""
+    if len(riga) <= LARGHEZZA_RIGA:
+        return [riga]
+    rientro = " " * (len(riga) - len(riga.lstrip()))
+    return textwrap.wrap(riga, LARGHEZZA_RIGA, initial_indent="", subsequent_indent=rientro + "  ",
+                         break_on_hyphens=False) or [riga]
 
 
 def _numero(valore: float, decimali: int = 2) -> str:
@@ -58,6 +71,8 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     else:
         a("  Attività lavorativa ipotizzata fino alla decorrenza della pensione")
     a("")
+    # Prima dell'analisi, i grafici della situazione attuale (gestioni, requisiti, anni).
+    righe.extend(grafici_situazione(r))
     a("VERIFICA DEL DIRITTO")
     for e in r.esiti:
         a(f"  {e.nome} — {e.esito.upper()}")
@@ -118,7 +133,7 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     a(r.avvertenza)
     a("")
     a(f"— {firma()} —")
-    return "\n".join(righe)
+    return "\n".join(pezzo for riga in righe for pezzo in _a_capo(riga))
 
 
 def _serializza(valore):

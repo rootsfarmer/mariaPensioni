@@ -7,6 +7,8 @@ REM  - Il file non viene copiato ne' spostato, e niente esce dal computer.
 REM Il programma deve essere installato nella cartella .venv (README, "Installazione").
 
 title mariaPensioni - dedicato a Maria Linciano
+REM Scritte verde chiaro su fondo nero.
+color 0A
 setlocal
 set "PROGRAMMA=%~dp0.venv\Scripts\mariapensioni.exe"
 

@@ -297,7 +297,24 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         "retribuzione_annua_futura e settimane_annue_future (es. 52)."
     )
     note.append("Dati da completare a mano se servono: figli, servizio militare, data di cessazione.")
-    return {"assistito": assistito, "retribuzioni": retribuzioni}, note
+    return {"assistito": assistito, "retribuzioni": retribuzioni, "contributi": _contributi_per_anno(righe)}, note
+
+
+def _contributi_per_anno(righe: list[RigaEstratto]) -> list[dict]:
+    """Settimane per anno e per gestione, al massimo 52 per gestione: prima il lavoro,
+    poi le figurative. Servono solo ai grafici della situazione contributiva."""
+    somme: dict[tuple[int, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in righe:
+        tipo = "figurative" if r.tipo_figurativa else "effettive"
+        somme[(r.dal.year, r.fondo)][tipo] += r.settimane_diritto
+    risultato = []
+    for (anno, fondo), s in sorted(somme.items()):
+        effettive = min(s["effettive"], SETTIMANE_ANNO)
+        figurative = min(s["figurative"], SETTIMANE_ANNO - effettive)
+        if effettive + figurative > 0:
+            risultato.append({"anno": anno, "gestione": fondo,
+                              "effettive": _arrotonda(effettive), "figurative": _arrotonda(figurative)})
+    return risultato
 
 
 # --- scrittura in TOML ------------------------------------------------------------------
@@ -325,4 +342,8 @@ def dati_in_toml(dati: dict, note: list[str]) -> str:
     for r in dati["retribuzioni"]:
         righe += ["", "[[retribuzioni]]"]
         righe += [f"{k} = {_valore_toml(v)}" for k, v in r.items()]
+    righe += ["", "# Settimane anno per anno e per gestione: servono solo ai grafici."]
+    for c in dati.get("contributi", []):
+        righe += ["", "[[contributi]]"]
+        righe += [f"{k} = {_valore_toml(v)}" for k, v in c.items()]
     return "\n".join(righe) + "\n"

@@ -167,6 +167,20 @@ def test_toml_con_bom(tmp_path):
     assert leggi_caso(percorso).settimane_totali == 1000
 
 
+def test_grafici_situazione(estratto):
+    # I grafici mostrano le gestioni, i requisiti e gli anni senza contributi (1991 qui).
+    from mariapensioni.input_caso import leggi_caso
+    from mariapensioni.modelli import Ipotesi
+    from mariapensioni.report_testo import resoconto_testo
+    from mariapensioni.simulazione import simula
+
+    testo = resoconto_testo(simula(leggi_caso(estratto), Ipotesi(data_elaborazione=date(2026, 12, 17))))
+    assert testo.index("SITUAZIONE CONTRIBUTIVA") < testo.index("VERIFICA DEL DIRITTO")
+    assert "commercianti" in testo and "Verso i requisiti contributivi" in testo
+    assert "1991 " in testo and "<- nessun contributo" in testo
+    assert max(len(riga) for riga in testo.splitlines()) <= 110  # righe lunghe a capo
+
+
 def test_toml_rileggibile(estratto):
     import tomllib
 

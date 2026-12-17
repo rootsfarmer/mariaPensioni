@@ -5,7 +5,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from .modelli import AnnoRetributivo, Caso
+from .modelli import AnnoRetributivo, Caso, ContributiAnno
 
 _CAMPI_CASO = {
     "nome", "sesso", "data_nascita", "gestione", "data_riferimento", "primo_contributo",
@@ -45,4 +45,13 @@ def caso_da_dizionario(dati: dict) -> Caso:
         )
         for r in dati.get("retribuzioni", [])
     ]
-    return Caso(retribuzioni=retribuzioni, **assistito)
+    contributi = [
+        ContributiAnno(
+            anno=int(c["anno"]),
+            gestione=str(c.get("gestione", "FPLD")),
+            effettive=float(c.get("effettive", 0)),
+            figurative=float(c.get("figurative", 0)),
+        )
+        for c in dati.get("contributi", [])
+    ]
+    return Caso(retribuzioni=retribuzioni, contributi_per_anno=contributi, **assistito)
