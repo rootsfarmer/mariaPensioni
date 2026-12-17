@@ -6,8 +6,8 @@ aggiornato = 2026-11-06
 
 [assegno_sociale]
 2025 = { mensile = 538.69, fonte = "perequazione definitiva 2025 (+0,80%)" }
-2026 = { mensile = 546.24, fonte = "DM 19/11/2025, perequazione provvisoria 2026 (+1,40%)" }
+2026 = { mensile = 546.24, fonte = "DM 13/11/2026, perequazione definitiva 2026 (+1,40%)" }
 
 [trattamento_minimo]
 2025 = { mensile = 603.40, fonte = "perequazione definitiva 2025 (+0,80%)" }
-2026 = { mensile = 611.85, fonte = "DM 19/11/2025, perequazione provvisoria 2026 (+1,40%)" }
+2026 = { mensile = 611.85, fonte = "DM 13/11/2026, perequazione definitiva 2026 (+1,40%)" }
