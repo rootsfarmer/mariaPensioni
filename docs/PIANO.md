@@ -16,7 +16,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 | Tabelle normative | File TOML in `src/mariapensioni/dati/`, ognuno con fonte e data di aggiornamento |
 | Archivio locale | SQLite, dati solo sul PC dell'utente (dalla GUI) |
 | Pacchetti | Windows: installer/.exe — Linux: AppImage o Flatpak |
-| Licenza | **EUPL-1.2** |
+| Licenza | **GNU GPL-3.0** (scelta tra quelle proposte da GitHub; chi modifica e redistribuisce deve pubblicare il codice) |
 | Controllo | Ogni modifica esterna approvata dal responsabile (CODEOWNERS + ramo protetto) |
 | Stile del codice | Il più semplice possibile, commenti in italiano comprensibili a chi conosce la previdenza |
 

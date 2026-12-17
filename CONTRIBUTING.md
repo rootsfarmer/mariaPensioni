@@ -31,7 +31,7 @@ non un segno di sfiducia.
 3. Solo dopo la sua approvazione la modifica viene unita. Può chiedere correzioni o rifiutarla.
 
 Chi contribuisce con una modifica accettata viene aggiunto in [AUTORI.md](AUTORI.md).
-Contribuendo si accetta che il proprio contributo sia distribuito con licenza EUPL-1.2.
+Contribuendo si accetta che il proprio contributo sia distribuito con licenza GPL-3.0.
 
 ## Preparare l'ambiente
 

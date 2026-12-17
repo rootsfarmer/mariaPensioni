@@ -8,6 +8,6 @@
 - [ ] Ho aggiunto o aggiornato i test, con il calcolo spiegato nei commenti
 - [ ] `python -m pytest` passa
 - [ ] Nessun dato reale di assistiti e nessun materiale di software commerciali
-- [ ] Accetto che il contributo sia distribuito con licenza EUPL-1.2
+- [ ] Accetto che il contributo sia distribuito con licenza GPL-3.0
 
 La modifica sarà unita solo dopo la verifica e l'approvazione del responsabile del progetto.

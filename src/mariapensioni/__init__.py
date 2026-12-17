@@ -2,7 +2,7 @@
 
 Copyright (C) 2026 Riccardo Centonze e gli autori elencati in AUTORI.md.
 Il programma porta il nome di Maria Linciano, a cui è dedicato.
-Distribuito con licenza EUPL-1.2.
+Distribuito con licenza GNU GPL-3.0 o successiva (file LICENSE).
 """
 
 __version__ = "0.1.0"

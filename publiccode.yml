@@ -26,7 +26,7 @@ description:
       - "Calcolo del montante e dell'importo contributivo"
       - "Elenco delle verifiche e delle domande da porre all'assistito"
 legal:
-  license: EUPL-1.2
+  license: GPL-3.0-or-later
 maintenance:
   type: "community"
   contacts:

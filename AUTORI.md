@@ -17,7 +17,8 @@ Chi contribuisce con una modifica accettata viene aggiunto qui, in ordine di pri
 
 Copyright © 2026 Riccardo Centonze e gli autori elencati in questo file.
 
-mariaPensioni è distribuito con licenza EUPL-1.2 (European Union Public Licence, versione 1.2).
-Chi redistribuisce il programma, anche modificato, deve conservare questo file e gli avvisi
-di copyright (art. 5 EUPL). La licenza non concede l'uso del nome "mariaPensioni" e dei loghi
-del progetto per prodotti derivati (art. 5 EUPL).
+mariaPensioni è distribuito con licenza GNU General Public License, versione 3
+o successiva (GPL-3.0, file LICENSE). Chi redistribuisce il programma, anche modificato,
+deve pubblicarne il codice con la stessa licenza e conservare questo file e gli avvisi
+di copyright. Il nome "mariaPensioni" e i loghi del progetto non sono concessi in licenza:
+i prodotti derivati devono usare un nome diverso (art. 7 GPL-3.0).

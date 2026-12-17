@@ -60,4 +60,4 @@ Ogni modifica viene verificata e approvata dal responsabile del progetto prima d
 
 Ideazione e direzione: Riccardo Centonze (vedi [AUTORI.md](AUTORI.md)).
 Il programma porta il nome di Maria Linciano, a cui è dedicato.
-Licenza: [EUPL-1.2](https://interoperable-europe.ec.europa.eu/collection/eupl/eupl-text-eupl-12).
+Licenza: [GNU GPL-3.0](LICENSE).

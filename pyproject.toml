@@ -7,8 +7,8 @@ name = "mariapensioni"
 version = "0.1.0"
 description = "Verifica del diritto e simulazione della pensione INPS, open source, per Windows e Linux"
 readme = "README.md"
-license = "EUPL-1.2"
-license-files = ["AUTORI.md"]  # aggiungere "LICENSE" quando il testo EUPL-1.2 sarà nel repository
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "AUTORI.md"]
 requires-python = ">=3.11"
 authors = [{ name = "Riccardo Centonze" }]
 keywords = ["pensioni", "INPS", "previdenza", "simulazione", "contributivo"]
