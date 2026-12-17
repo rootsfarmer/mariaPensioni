@@ -59,7 +59,13 @@ def anonimizza(r: Risultato) -> Risultato:
             for e in esiti
         ]
 
-    verifiche = [replace(v, testo=senza_giorno(v.testo, g)) for v in r.verifiche]
+    def senza_figli(testo: str) -> str:
+        # le date di nascita dei figli, se compaiono intere, restano solo come mese e anno
+        for d in r.caso.date_nascita_figli:
+            testo = testo.replace(d.strftime("%d/%m/%Y"), d.strftime("%m/%Y"))
+        return testo
+
+    verifiche = [replace(v, testo=senza_figli(senza_giorno(v.testo, g))) for v in r.verifiche]
     return replace(
         r,
         caso=caso,

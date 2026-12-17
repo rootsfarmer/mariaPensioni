@@ -8,6 +8,7 @@ il dato nel file del caso, la domanda non viene più posta.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 
 from .date_utils import formatta_data
 from .diritto import EsitoPrestazione
@@ -23,6 +24,62 @@ class Verifica:
     testo: str
     norma: str = ""
     domanda: bool = False  # True: informazione da chiedere all'assistito
+
+
+REGOLA_MATERNITA = (
+    "I periodi di astensione obbligatoria (2 mesi prima e 3 dopo il parto) non coperti da "
+    "contribuzione si accreditano a domanda come figurativi, se al momento della domanda "
+    "risultano almeno 5 anni di contributi. Il congedo parentale fuori dal rapporto di "
+    "lavoro si può riscattare (fino a 5 anni)."
+)
+
+
+def _buchi_maternita(caso: Caso) -> list[str]:
+    """Per ogni nascita, gli anni del periodo di maternità (2 mesi prima, 3 dopo) con meno
+    di 52 settimane nell'estratto: lì il periodo potrebbe essere scoperto.
+
+    L'estratto letto dal programma ha le settimane per anno, non per mese: quindi si dice
+    "fino a N settimane potrebbero mancare", da controllare sulle righe dell'estratto.
+    """
+    settimane_anno: dict[int, float] = {}
+    for c in caso.contributi_per_anno:
+        if c.gestione != "EXT":  # l'estero conta solo con le convenzioni
+            settimane_anno[c.anno] = settimane_anno.get(c.anno, 0) + c.effettive + c.figurative
+    righe = []
+    for nascita in sorted(caso.date_nascita_figli):
+        inizio = _sposta_mesi(nascita, -2)
+        fine = _sposta_mesi(nascita, 3)
+        mancanti = []
+        for anno in range(inizio.year, fine.year + 1):
+            # settimane del periodo di maternità che cadono in quell'anno
+            dal, al = max(inizio, date(anno, 1, 1)), min(fine, date(anno, 12, 31))
+            nel_periodo = ((al - dal).days + 1) / 7
+            scoperte = min(nel_periodo, max(52 - min(settimane_anno.get(anno, 0), 52), 0))
+            if scoperte >= 1:
+                mancanti.append(f"{anno}: {settimane_anno.get(anno, 0):.0f} settimane su 52, "
+                                f"fino a {scoperte:.0f} del periodo potrebbero mancare")
+        if mancanti:
+            righe.append(f"nascita del {nascita:%m/%Y} ({'; '.join(mancanti)})")
+    return righe
+
+
+def _sposta_mesi(d: date, mesi: int) -> date:
+    totale = d.year * 12 + d.month - 1 + mesi
+    anno, mese = divmod(totale, 12)
+    return date(anno, mese + 1, min(d.day, 28))  # stesso giorno (al massimo il 28)
+
+
+def _testo_maternita(caso: Caso) -> str:
+    # Solo mese e anno delle nascite: il giorno non serve e non deve uscire nei resoconti.
+    elenco = ", ".join(f"{d:%m/%Y}" for d in sorted(caso.date_nascita_figli))
+    if not caso.contributi_per_anno:
+        return f"Controllare nell'estratto conto i mesi intorno alle nascite ({elenco}). " + REGOLA_MATERNITA
+    buchi = _buchi_maternita(caso)
+    if not buchi:
+        return (f"Gli anni delle nascite ({elenco}) risultano coperti per intero nell'estratto: "
+                "nessun buco da accreditare per la maternità. " + REGOLA_MATERNITA)
+    return ("Possibili periodi di maternità senza contributi, da controllare sulle righe "
+            f"dell'estratto: {'; '.join(buchi)}. " + REGOLA_MATERNITA)
 
 
 def _benefici_madri_contributive(n_figli: int) -> str:
@@ -59,14 +116,9 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
                     domanda=True,
                 ))
             else:
-                elenco = ", ".join(formatta_data(d) for d in sorted(caso.date_nascita_figli))
                 v.append(Verifica(
                     "Maternità fuori dal rapporto di lavoro",
-                    f"Controllare nell'estratto conto i mesi intorno alle nascite ({elenco}). I periodi "
-                    "di astensione obbligatoria (2 mesi prima e 3 dopo il parto) non coperti da "
-                    "contribuzione si accreditano a domanda come figurativi, se al momento della domanda "
-                    "risultano almeno 5 anni di contributi. Il congedo parentale fuori dal rapporto di "
-                    "lavoro si può riscattare (fino a 5 anni).",
+                    _testo_maternita(caso),
                     norma="art. 25, c. 2, e art. 35, c. 5, D.Lgs. 151/2001",
                 ))
             if caso.contributivo_puro:

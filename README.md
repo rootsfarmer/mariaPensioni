@@ -36,6 +36,9 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 - Legge il riepilogo dell'**ECOCERT** (estratto conto certificativo) in PDF: le settimane
   certificate dall'INPS controllano quelle ricavate dall'XML. Il riepilogo si usa solo se la
   somma delle voci è uguale al totale stampato; le scansioni vengono rifiutate, mai indovinate.
+- Per le madri controlla gli anni intorno a ogni nascita (2 mesi prima e 3 dopo il parto):
+  se nell'estratto mancano settimane, segnala il periodo di maternità da accreditare come
+  figurativo (art. 25 D.Lgs. 151/2001). Delle nascite mostra solo mese e anno.
 - Elenca le **verifiche da fare** e le domande da porre all'assistito (figli e maternità,
   servizio militare, altre gestioni, convenienza del sistema di calcolo).
 - Mostra sempre le ipotesi usate e la data di aggiornamento delle tabelle normative.
