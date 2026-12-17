@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -133,7 +133,7 @@ def leggi_righe(radice: ET.Element) -> list[RigaEstratto]:
     for r in radice.iter("RigaContributi"):
         unita = _testo(r, "TipoContributo", "Settimane")
         agricolo = int(_testo(r, "Dal/Anno")) in anni_agricoli
-        righe.append(RigaEstratto(
+        righe += _dividi_per_anno(RigaEstratto(
             dal=_data(r.find("Dal")),
             al=_data(r.find("Al")),
             fondo=_testo(r, "CodiceFondo", "?").strip(),
@@ -147,6 +147,27 @@ def leggi_righe(radice: ET.Element) -> list[RigaEstratto]:
             ),
         ))
     return righe
+
+
+def _dividi_per_anno(riga: RigaEstratto) -> list[RigaEstratto]:
+    """Una riga a cavallo di più anni (es. dal 01/11/1990 al 30/04/1991) si divide per anno,
+    in proporzione ai giorni: altrimenti tutte le settimane finirebbero nell'anno di inizio
+    e il tetto di 52 settimane l'anno le taglierebbe."""
+    if riga.dal.year == riga.al.year:
+        return [riga]
+    giorni_totali = (riga.al - riga.dal).days + 1
+    pezzi = []
+    for anno in range(riga.dal.year, riga.al.year + 1):
+        dal = max(riga.dal, date(anno, 1, 1))
+        al = min(riga.al, date(anno, 12, 31))
+        quota = ((al - dal).days + 1) / giorni_totali
+        pezzi.append(replace(
+            riga, dal=dal, al=al,
+            settimane_diritto=riga.settimane_diritto * quota,
+            settimane_calcolo=riga.settimane_calcolo * quota,
+            retribuzione=round(riga.retribuzione * quota, 2),
+        ))
+    return pezzi
 
 
 def _settimane_per_anno(righe: list[RigaEstratto], campo: str) -> dict[int, float]:

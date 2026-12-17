@@ -44,6 +44,7 @@ class EsitoPrestazione:
     requisito_eta: str | None = None
     requisito_contributi: str | None = None
     requisito_settimane: int | None = None  # lo stesso requisito in settimane (per i grafici)
+    settimane_utili: float | None = None  # settimane possedute che contano per questa pensione
     fonte_requisiti: str | None = None
     data_maturazione: date | None = None
     decorrenza: date | None = None
@@ -374,6 +375,8 @@ def verifica_prestazione(
         applicabile=True,
         esito="",
         note=list(prestazione.note),
+        # settimane che contano per QUESTA pensione (es. l'anticipata esclude la NASpI)
+        settimane_utili=settimane_utili(caso, prestazione.contributi_considerati),
     )
 
     # Le prestazioni "contributive" sono solo per chi ha iniziato a versare dopo il 1995.

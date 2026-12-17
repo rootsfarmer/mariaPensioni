@@ -125,6 +125,21 @@ def test_tetto_annuo_prima_gli_effettivi(tmp_path):
     assert a["settimane_figurative"] == 52  # solo la NASpI del 2020
 
 
+def test_riga_a_cavallo_d_anno(tmp_path):
+    # Servizio militare dal 01/07/1986 al 30/06/1987: 52 settimane, metà per anno.
+    # Prima finivano tutte nel 1986; ora 26 nel 1986 e 26 nel 1987 (nessuna persa).
+    xml = ESTRATTO_INVENTATO.replace(
+        "<Contributi>",
+        "<Contributi>" + _riga("1986-07-01", "1987-06-30", "FPLD ", "Servizio militare", "Settimane", 52, 52),
+    )
+    percorso = tmp_path / "militare.xml"
+    percorso.write_text(xml, encoding="utf-8")
+    dati = caso_da_estratto(percorso)[0]
+    assert dati["assistito"]["settimane_totali"] == 208 + 52
+    anni = {c["anno"]: c["figurative"] for c in dati["contributi"] if c["gestione"] == "FPLD" and c["anno"] in (1986, 1987)}
+    assert anni == {1986: pytest.approx(26.1, abs=0.2), 1987: pytest.approx(25.9, abs=0.2)}
+
+
 def test_trattamento_speciale_agricolo(tmp_path):
     # "Trattamento speciale agr" (abbreviato) è agricolo: 270 giornate = 52 settimane.
     xml = ESTRATTO_INVENTATO.replace(
