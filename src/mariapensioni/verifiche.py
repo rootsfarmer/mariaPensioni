@@ -96,9 +96,10 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
             "Convenienza del sistema di calcolo",
             "Contributi anteriori al 1996: valutare l'opzione per il calcolo contributivo (meno di 18 "
             "anni al 31/12/1995, almeno 15 anni di contributi di cui 5 dopo il 1995) e, se ci sono "
-            "contributi nella Gestione Separata, il computo. Il contributivo dà accesso alle prestazioni "
-            "contributive ma di solito riduce l'importo: il confronto tra i due calcoli è nelle note "
-            "di ogni prestazione.",
+            "contributi nella Gestione Separata, il computo. Solo il computo dà accesso alle pensioni "
+            "contributive a 64 e 71 anni; con l'opzione restano i requisiti ordinari (msg. INPS "
+            "219/2013, punti 6.1 e 7). Il calcolo contributivo di solito riduce l'importo: il "
+            "confronto tra i due calcoli è nelle note di ogni prestazione.",
             norma="art. 1, c. 23, L. 335/1995; DM 282/1996",
         ))
 

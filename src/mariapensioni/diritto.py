@@ -383,7 +383,14 @@ def verifica_prestazione(
     if prestazione.solo_contributivi_puri and not caso.contributivo_puro:
         esito.applicabile = False
         esito.esito = "non applicabile"
-        esito.note = ["Riservata a chi ha il primo contributo dopo il 31/12/1995 (salvo opzione o computo)."]
+        # Msg. INPS 219/2013: con l'opzione contributiva (punto 6.1) valgono i requisiti di chi
+        # ha contributi al 1995, cioè vecchiaia e anticipata ordinarie; con il computo nella
+        # Gestione Separata (punto 7) invece si accede anche a queste pensioni.
+        esito.note = [
+            "Riservata a chi ha il primo contributo dopo il 31/12/1995. Accessibile anche con il "
+            "computo nella Gestione Separata (msg. INPS 219/2013, punto 7), non con l'opzione "
+            "contributiva, che lascia i requisiti di vecchiaia e anticipata ordinarie (punto 6.1)."
+        ]
         return esito
 
     # --- 1. Data di maturazione ---------------------------------------------------------
