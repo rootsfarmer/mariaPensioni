@@ -37,9 +37,15 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
 
     if caso.gestione != "FPLD":
         raise ValueError(
-            f"Gestione {caso.gestione} non ancora supportata: la versione 0.1 calcola solo il FPLD."
+            f"Gestione {caso.gestione} non ancora supportata: per ora si calcola solo il FPLD."
         )
-    if caso.settimane_figurative_malattia == 0 and caso.settimane_figurative_disoccupazione == 0:
+    for nota in caso.note_importazione:
+        avvisi.aggiungi(nota)
+    if (
+        caso.settimane_figurative_malattia == 0
+        and caso.settimane_figurative_disoccupazione == 0
+        and caso.settimane_figurative_altra_disoccupazione == 0
+    ):
         avvisi.aggiungi(
             "Nessuna settimana figurativa per disoccupazione o malattia indicata: "
             "controllare l'estratto conto, incidono sulla pensione anticipata."

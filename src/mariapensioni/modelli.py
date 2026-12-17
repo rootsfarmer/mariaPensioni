@@ -53,6 +53,9 @@ class Caso:
     # Ipotesi di opzione per il calcolo contributivo (art. 1, c. 23, L. 335/1995).
     # Non si scrive nel file del caso: la imposta il programma per il confronto.
     opzione_contributiva: bool = False
+    # Avvertenze nate dalla lettura dell'estratto XML (es. giornate agricole approssimate):
+    # finiscono tra le ipotesi e i limiti del resoconto.
+    note_importazione: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.sesso = self.sesso.upper()

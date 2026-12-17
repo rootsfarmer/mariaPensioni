@@ -164,6 +164,41 @@ def test_integrazione_al_minimo():
     assert any("trattamento minimo" in n for n in v.note)
 
 
+def test_nota_cassazione_anche_se_non_maturabile():
+    # 2.300 settimane in tutto ma 900 di malattia e nessun contributo futuro: per l'INPS
+    # (35 anni effettivi) l'anticipata non matura mai; senza il vincolo i requisiti ci sono già.
+    caso = caso_base(
+        settimane_totali=2300,
+        settimane_figurative=900,
+        settimane_figurative_malattia=900,
+        settimane_annue_future=0,
+        retribuzione_annua_futura=0,
+    )
+    a = esito(simula(caso, ELABORAZIONE), "anticipata")
+    assert a.esito == "non maturabile"
+    nota = next(n for n in a.note if "35 anni effettivi" in n)
+    # requisiti già presenti all'estratto (30/11/2026) + finestra di 3 mesi -> 01/03/2027
+    assert "il 30/11/2026, decorrenza 01/03/2027" in nota
+
+
+def test_anticipo_madri_con_requisito_dell_anno_giusto():
+    # Nata il 01/10/1960, contributiva, 3 figli: anticipo di 12 mesi sui 67 anni e 3 mesi.
+    # Senza anticipo matura il 01/01/2028 (67a3m); con l'anticipo l'età ridotta va confrontata
+    # con il requisito del 2027 (67a1m - 12 mesi = 66a1m): il 01/11/2026, decorrenza 01/12/2026,
+    # ma non prima del mese dopo l'elaborazione (01/01/2027).
+    caso = caso_base(
+        sesso="F",
+        data_nascita=date(1960, 10, 1),
+        primo_contributo=date(1996, 1, 1),
+        settimane_totali=1500,
+        numero_figli=3,
+        retribuzioni=[AnnoRetributivo(anno=a, imponibile=30000) for a in range(1996, 2027)],
+    )
+    v = esito(simula(caso, ELABORAZIONE), "vecchiaia")
+    nota = next(n for n in v.note if "anticipo dell'età di 12 mesi" in n)
+    assert "decorrenza 01/01/2027" in nota
+
+
 def test_misto_confronto_con_opzione():
     # Nel sistema misto il resoconto riporta anche l'importo con l'opzione contributiva.
     from mariapensioni.input_caso import leggi_caso

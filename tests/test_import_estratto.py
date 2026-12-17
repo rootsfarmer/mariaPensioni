@@ -61,7 +61,10 @@ def test_dati_principali(estratto):
     assert a["sesso"] == "F"
     assert a["data_nascita"] == date(1962, 3, 15)
     assert a["data_riferimento"] == date(2026, 1, 10)
-    assert a["primo_contributo"] == date(1992, 1, 1)  # primo contributo FPLD
+    # Primo contributo in qualsiasi gestione (qui commercianti 1990), non solo nel FPLD (1992):
+    # decide se la posizione è contributiva pura.
+    assert a["primo_contributo"] == date(1990, 1, 1)
+    assert any("non è contributiva pura" in n for n in note)
     # 52 + 52 + 52 (2010, massimo 52) + 52 (NASpI) = 208
     assert a["settimane_totali"] == 208
     assert a["settimane_figurative"] == 52
@@ -103,6 +106,65 @@ def test_giornate_agricole(tmp_path):
     # disoccupazione agricola senza nota "O": utile per l'anticipata, non per i 35 anni
     assert dati["assistito"]["settimane_figurative_altra_disoccupazione"] == 26
     assert dati["assistito"]["settimane_figurative_disoccupazione"] == 52  # solo la NASpI
+
+
+def test_tetto_annuo_prima_gli_effettivi(tmp_path):
+    # Stesso anno: 52 settimane di lavoro e 30 di disoccupazione agricola sovrapposte.
+    # Valgono 52 settimane, tutte effettive: le figurative non devono "rubare" settimane.
+    xml = ESTRATTO_INVENTATO.replace(
+        "<Contributi>",
+        "<Contributi>"
+        + _riga("2005-01-01", "2005-12-31", "FPLD ", "Lavoro dipendente", "Settimane", 52, 52, 20000)
+        + _riga("2005-01-01", "2005-12-31", "FPLD ", "Disoccupazione agricola", "Settimane", 30, 30),
+    )
+    percorso = tmp_path / "sovrapposte.xml"
+    percorso.write_text(xml, encoding="utf-8")
+    a = caso_da_estratto(percorso)[0]["assistito"]
+    assert a["settimane_totali"] == 208 + 52
+    assert a["settimane_figurative_altra_disoccupazione"] == 0
+    assert a["settimane_figurative"] == 52  # solo la NASpI del 2020
+
+
+def test_trattamento_speciale_agricolo(tmp_path):
+    # "Trattamento speciale agr" (abbreviato) è agricolo: 270 giornate = 52 settimane.
+    xml = ESTRATTO_INVENTATO.replace(
+        "<Contributi>",
+        "<Contributi>" + _riga("1986-01-01", "1986-12-31", "FPLD ", "Trattamento speciale agr", "Giorni", 270, 270),
+    )
+    percorso = tmp_path / "speciale.xml"
+    percorso.write_text(xml, encoding="utf-8")
+    assert caso_da_estratto(percorso)[0]["assistito"]["settimane_totali"] == 208 + 52
+
+
+def test_xml_rovinato_da_errore_chiaro(tmp_path):
+    percorso = tmp_path / "rovinato.xml"
+    percorso.write_text("<?xml version='1.0'?><EstrattoConto><DatiAnagrafici>", encoding="utf-8")
+    with pytest.raises(ValueError, match="non è un XML valido"):
+        caso_da_estratto(percorso)
+
+
+def test_calcolo_da_xml_conserva_le_note(estratto):
+    # Con "calcola estratto.xml" gli avvisi dell'importazione finiscono nel resoconto.
+    from mariapensioni.input_caso import leggi_caso
+    from mariapensioni.modelli import Ipotesi
+    from mariapensioni.simulazione import simula
+
+    caso = leggi_caso(estratto)
+    r = simula(caso, Ipotesi(data_elaborazione=date(2026, 12, 17)))
+    assert any("altre gestioni" in a for a in r.avvisi)
+
+
+def test_toml_con_bom(tmp_path):
+    # Blocco note e PowerShell possono salvare "UTF-8 con BOM": il file va letto lo stesso.
+    from mariapensioni.input_caso import leggi_caso
+
+    testo = (
+        '[assistito]\nsesso = "M"\ndata_nascita = 1960-01-01\ndata_riferimento = 2026-01-01\n'
+        "primo_contributo = 2000-01-01\nsettimane_totali = 1000\n"
+    )
+    percorso = tmp_path / "caso_bom.toml"
+    percorso.write_bytes(b"\xef\xbb\xbf" + testo.encode("utf-8"))
+    assert leggi_caso(percorso).settimane_totali == 1000
 
 
 def test_toml_rileggibile(estratto):

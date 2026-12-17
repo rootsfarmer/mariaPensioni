@@ -24,7 +24,7 @@ from .avvisi import Avvisi
 from .contributivo import CalcoloContributivo, calcola_contributivo
 from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
 from .modelli import Caso, Ipotesi
-from .normativa import Normativa, Periodo, Prestazione
+from .normativa import Durata, Normativa, Periodo, Prestazione
 from .retributivo import Quota, calcola_quote
 
 GIORNI_ANNO = 365.25
@@ -169,6 +169,27 @@ def maturazione(caso: Caso, prestazione: Prestazione) -> tuple[date | None, Peri
     return None, periodi[-1]
 
 
+def nota_senza_35_anni(
+    caso: Caso, prestazione: Prestazione, data_mat: date | None, ipotesi: Ipotesi
+) -> str | None:
+    """Data dell'anticipata senza il vincolo dei 35 anni di contribuzione effettiva.
+
+    Il vincolo è un orientamento INPS contestato dalla Cassazione (24916/2024): se è lui a
+    spostare la data, o a rendere la pensione non maturabile, si mostra anche l'alternativa.
+    """
+    if prestazione.contributi_effettivi_minimi is None:
+        return None
+    senza_35, _ = maturazione(caso, replace(prestazione, contributi_effettivi_minimi=None))
+    if senza_35 is None or (data_mat is not None and senza_35 >= data_mat):
+        return None
+    dec = max(decorrenza(prestazione, senza_35), primo_del_mese_successivo(ipotesi.data_elaborazione))
+    return (
+        f"Senza il vincolo dei 35 anni effettivi (Cass. 24916/2024) i requisiti si raggiungono "
+        f"il {formatta_data(senza_35)}, decorrenza {formatta_data(dec)}: "
+        "probabile contestazione INPS, da valutare anche in sede giudiziale."
+    )
+
+
 def periodo_alla_data(prestazione: Prestazione, d: date) -> Periodo:
     """Periodo di requisiti in vigore alla data d."""
     in_vigore = [p for p in prestazione.periodi if p.dal <= d]
@@ -228,6 +249,10 @@ def importo_con_opzione(
     return calcola_contributivo(copia, data_dec, normativa, ipotesi, Avvisi()).importo_mensile
 
 
+def _durata_da_mesi(mesi: int) -> Durata:
+    return Durata(anni=mesi // 12, mesi=mesi % 12)
+
+
 def nota_integrazione_minimo(importo: float, minimo: float) -> str:
     """Nota sull'integrazione al trattamento minimo (art. 6 L. 638/1983).
 
@@ -280,16 +305,18 @@ def note_benefici_madri(
         f"(+{formatta_euro(vantaggio)})."
     )
 
-    # Alternativa 1: anticipo dell'età, solo per la vecchiaia.
+    # Alternativa 1: anticipo dell'età, solo per la vecchiaia. Si rifà la ricerca della
+    # maturazione con tutte le età ridotte, così vale il requisito dell'anno giusto
+    # (es. un anticipo che porta dal 2028 al 2027 usa i 67 anni e 1 mese del 2027).
     if prestazione.codice == "vecchiaia" and periodo.eta is not None:
         mesi_anticipo = min(4 * figli, 12)
-        eta_ridotta = periodo.eta["F"].in_mesi - mesi_anticipo
-        data_eta = aggiungi_mesi(caso.data_nascita, eta_ridotta)
-        data_contributi = data_raggiungimento(
-            caso, settimane_utili(caso, prestazione.contributi_considerati), periodo.contributi["F"].in_settimane
+        periodi_ridotti = tuple(
+            replace(p, eta={s: _durata_da_mesi(d.in_mesi - mesi_anticipo) for s, d in p.eta.items()})
+            if p.eta else p
+            for p in prestazione.periodi
         )
-        if data_contributi is not None:
-            data_mat = max(data_eta, data_contributi)
+        data_mat, _ = maturazione(caso, replace(prestazione, periodi=periodi_ridotti))
+        if data_mat is not None:
             data_dec = max(decorrenza(prestazione, data_mat), primo_del_mese_successivo(ipotesi.data_elaborazione))
             if data_dec < esito.decorrenza:
                 anticipata = calcola_contributivo(caso, data_dec, normativa, ipotesi, Avvisi())
@@ -351,6 +378,7 @@ def verifica_prestazione(
 
     # --- 1. Data di maturazione ---------------------------------------------------------
     data_mat, periodo = maturazione(caso, prestazione)
+    nota_35 = nota_senza_35_anni(caso, prestazione, data_mat, ipotesi)
     if data_mat is None:
         esito.esito = "non maturabile"
         esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
@@ -362,19 +390,12 @@ def verifica_prestazione(
             )
         else:
             esito.note.append("Contributi insufficienti con le ipotesi indicate.")
+        if nota_35:
+            esito.note.append(nota_35)
         return esito
     gia_maturato = data_mat <= caso.data_riferimento
-
-    # I 35 anni di contribuzione effettiva sono un orientamento INPS contestato dalla Cassazione:
-    # se sono loro a spostare la data, si mostra anche la data senza questo vincolo.
-    if prestazione.contributi_effettivi_minimi is not None:
-        senza_35, _ = maturazione(caso, replace(prestazione, contributi_effettivi_minimi=None))
-        if senza_35 is not None and senza_35 < data_mat:
-            esito.note.append(
-                f"Senza il vincolo dei 35 anni effettivi (Cass. 24916/2024) i requisiti si raggiungono "
-                f"il {formatta_data(senza_35)}, decorrenza {formatta_data(decorrenza(prestazione, senza_35))}: "
-                "probabile contestazione INPS, da valutare anche in sede giudiziale."
-            )
+    if nota_35:
+        esito.note.append(nota_35)
 
     # --- 2. Decorrenza ------------------------------------------------------------------
     data_dec = decorrenza(prestazione, data_mat)

@@ -22,11 +22,13 @@ def leggi_caso(percorso: str | Path) -> Caso:
     if Path(percorso).suffix.lower() == ".xml":
         from .import_estratto import caso_da_estratto
 
-        dati, _note = caso_da_estratto(percorso)
-        return caso_da_dizionario(dati)
-    with open(percorso, "rb") as f:
-        dati = tomllib.load(f)
-    return caso_da_dizionario(dati)
+        dati, note = caso_da_estratto(percorso)
+        caso = caso_da_dizionario(dati)
+        caso.note_importazione = note
+        return caso
+    # "utf-8-sig" accetta anche i file salvati "UTF-8 con BOM" (Blocco note, PowerShell).
+    testo = Path(percorso).read_text(encoding="utf-8-sig")
+    return caso_da_dizionario(tomllib.loads(testo))
 
 
 def caso_da_dizionario(dati: dict) -> Caso:

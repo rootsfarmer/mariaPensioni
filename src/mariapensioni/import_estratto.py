@@ -21,6 +21,7 @@ Il codice fiscale e l'indirizzo NON vengono letti: non servono al calcolo.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass
@@ -119,7 +120,9 @@ def _anni_agricoli(radice: ET.Element) -> set[int]:
     maternità, disoccupazione agricola) si convertono con la regola delle 270 giornate."""
     anni = set()
     for r in radice.iter("RigaContributi"):
-        if "agric" in _testo(r, "TipoContribuzione").lower():
+        testo = _testo(r, "TipoContribuzione").lower()
+        # "Agricolo giornaliero", "Disoccupazione agricola", ma anche "Trattamento speciale agr"
+        if "agric" in testo or re.search(r"\bagr\b", testo):
             anni.add(int(_testo(r, "Dal/Anno")))
     return anni
 
@@ -154,6 +157,32 @@ def _settimane_per_anno(righe: list[RigaEstratto], campo: str) -> dict[int, floa
     return {anno: min(s, SETTIMANE_ANNO) for anno, s in per_anno.items()}
 
 
+# Ordine con cui si riempiono le 52 settimane di un anno: prima i contributi effettivi,
+# poi le figurative (prima quelle che pesano di più sui requisiti).
+ORDINE_TIPI = (None, "disoccupazione", "altra_disoccupazione", "malattia", "altra")
+
+
+def _ripartizione_annua(righe: list[RigaEstratto]) -> dict[str, float]:
+    """Settimane utili al diritto per tipo, con il tetto di 52 settimane in ogni anno.
+
+    Esempio: in un anno 52 settimane di lavoro e 30 di disoccupazione agricola sovrapposte
+    valgono 52 settimane, tutte effettive (la disoccupazione non aggiunge nulla).
+    Restituisce {"totali": ..., "disoccupazione": ..., "altra_disoccupazione": ..., ...}.
+    """
+    per_anno: dict[int, dict] = defaultdict(lambda: defaultdict(float))
+    for r in righe:
+        per_anno[r.dal.year][r.tipo_figurativa] += r.settimane_diritto
+    risultato: dict[str, float] = defaultdict(float)
+    for tipi in per_anno.values():
+        spazio = float(SETTIMANE_ANNO)
+        for tipo in ORDINE_TIPI:
+            preso = min(tipi.get(tipo, 0.0), spazio)
+            spazio -= preso
+            risultato[tipo or "effettive"] += preso
+    risultato["totali"] = sum(risultato.values())
+    return risultato
+
+
 def _arrotonda(valore: float) -> float:
     return round(valore, 1)
 
@@ -163,11 +192,17 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
 
     I dati hanno la stessa forma del file TOML: {"assistito": {...}, "retribuzioni": [...]}.
     """
-    radice = ET.parse(percorso).getroot()
-    anagrafica = radice.find("DatiAnagrafici")
-    sesso_testo = _testo(anagrafica, "Sesso").lower()
-    emissione = _data(radice.find("Aggiornamento/DataEmissioneEstratto"))
-    righe = leggi_righe(radice)
+    # Un file rovinato o incompleto deve dare un messaggio chiaro, non un errore di Python.
+    try:
+        radice = ET.parse(percorso).getroot()
+        anagrafica = radice.find("DatiAnagrafici")
+        sesso_testo = _testo(anagrafica, "Sesso").lower()
+        emissione = _data(radice.find("Aggiornamento/DataEmissioneEstratto"))
+        righe = leggi_righe(radice)
+    except ET.ParseError as errore:
+        raise ValueError(f"il file non è un XML valido ({errore}). Riscaricarlo dal sito INPS.") from errore
+    except (AttributeError, TypeError) as errore:
+        raise ValueError("l'estratto è incompleto: manca una data in una riga dei contributi.") from errore
     note: list[str] = []
 
     fpld = [r for r in righe if r.fondo == "FPLD"]
@@ -175,14 +210,12 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     if not fpld:
         raise ValueError("Nell'estratto non ci sono contributi da lavoro dipendente (FPLD).")
 
-    # Settimane utili al diritto, anno per anno (massimo 52), e le loro parti figurative.
+    # Settimane utili al diritto, con il tetto di 52 l'anno, divise per tipo.
+    ripartizione = _ripartizione_annua(fpld)
     diritto = _settimane_per_anno(fpld, "settimane_diritto")
-    totali = sum(diritto.values())
-    figurative = defaultdict(float)
-    for r in fpld:
-        if r.tipo_figurativa:
-            figurative[r.tipo_figurativa] += r.settimane_diritto
-    tutte_figurative = min(sum(figurative.values()), totali)
+    totali = ripartizione["totali"]
+    figurative = ripartizione
+    tutte_figurative = totali - ripartizione["effettive"]
 
     # Retribuzioni e settimane per il calcolo, anno per anno.
     retribuzioni_anno: dict[int, float] = defaultdict(float)
@@ -201,7 +234,12 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         "data_nascita": _data(anagrafica.find("DataNascita")) if anagrafica is not None else None,
         "gestione": "FPLD",
         "data_riferimento": emissione or max(r.al for r in fpld),
-        "primo_contributo": min(r.dal for r in fpld),
+        # Il primo contributo in QUALSIASI gestione decide se la posizione è contributiva pura
+        # (L. 335/1995): chi ha contributi da commerciante prima del 1996 non lo è.
+        # I periodi esteri (EXT) restano fuori: contano solo con le convenzioni internazionali.
+        "primo_contributo": min(
+            r.dal for r in righe if r.fondo == "FPLD" or (r.settimane_diritto > 0 and r.fondo != "EXT")
+        ),
         "settimane_totali": _arrotonda(totali),
         "settimane_figurative": _arrotonda(tutte_figurative),
         "settimane_figurative_disoccupazione": _arrotonda(figurative["disoccupazione"]),
@@ -234,6 +272,11 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         )
     else:
         assistito["altre_gestioni"] = []
+    if assistito["primo_contributo"] < min(r.dal for r in fpld):
+        note.append(
+            f"Primo contributo ({assistito['primo_contributo'].strftime('%d/%m/%Y')}) in un'altra gestione: "
+            "la posizione non è contributiva pura anche se nel FPLD si è iniziato più tardi."
+        )
 
     if _anni_agricoli(radice):
         note.append(
