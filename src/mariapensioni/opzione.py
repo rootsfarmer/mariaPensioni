@@ -28,6 +28,9 @@ from .modelli import Caso
 from .normativa import Normativa
 
 SETTIMANE_RIFERIMENTO = 520  # 10 anni
+# Requisiti per scegliere l'opzione (circ. INPS 181/2001, punto 1): conta ogni tipo di contributo.
+SETTIMANE_MINIME_TOTALI = 780  # 15 anni
+SETTIMANE_MINIME_DAL_1996 = 260  # 5 anni
 
 
 @dataclass
@@ -65,6 +68,22 @@ def motivo_opzione_non_calcolabile(caso: Caso) -> str | None:
     return None
 
 
+def requisito_opzione_mancante(caso: Caso, settimane_alla_decorrenza: float) -> str | None:
+    """Quale requisito manca per poter scegliere l'opzione, oppure None se ci sono tutti.
+
+    Servono almeno 15 anni di contributi, di cui almeno 5 dal 1996 in poi.
+    Esempio: 1.000 settimane, di cui 800 al 31/12/1995: dal 1996 sono 200, meno di 260.
+    """
+    if caso.settimane_al_1995 is None:
+        return "non si sa quante settimane ci sono al 31/12/1995"
+    if settimane_alla_decorrenza < SETTIMANE_MINIME_TOTALI:
+        return f"servono almeno 15 anni di contributi (780 settimane), qui {int(settimane_alla_decorrenza)}"
+    dal_1996 = settimane_alla_decorrenza - caso.settimane_al_1995
+    if dal_1996 < SETTIMANE_MINIME_DAL_1996:
+        return f"servono almeno 5 anni di contributi dal 1996 (260 settimane), qui {int(dal_1996)}"
+    return None
+
+
 def avvertenze_opzione(caso: Caso, normativa: Normativa) -> list[str]:
     """Limiti che riguardano questo caso, da scrivere accanto all'importo."""
     avvertenze = []
@@ -81,6 +100,14 @@ def avvertenze_opzione(caso: Caso, normativa: Normativa) -> list[str]:
         avvertenze.append(
             "Non è compresa la maggiorazione dell'1% dell'aliquota sulle retribuzioni 1993-1995 oltre "
             "la prima fascia: importo leggermente sottostimato."
+        )
+    # L'aliquota media è giusta per l'anno intero; per una parte dell'anno servirebbero i mesi.
+    incerti = [str(anno) for anno, _, settimane in prima
+               if 0 < settimane < 52 and normativa.aliquota_cambiata_nell_anno(anno)]
+    if incerti:
+        avvertenze.append(
+            f"Anni lavorati solo in parte in cui l'aliquota è cambiata ({', '.join(incerti)}): è usata "
+            "l'aliquota media dell'anno, l'importo può variare di poco."
         )
     return avvertenze
 

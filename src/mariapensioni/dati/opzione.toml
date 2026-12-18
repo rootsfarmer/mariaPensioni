@@ -6,6 +6,13 @@
 
 aggiornato = 2026-12-18
 
+# Anni in cui l'aliquota è cambiata a metà anno (Allegato 3): sotto c'è la media ponderata dell'anno
+# intero. Esempio: 1995 = 26,97% fino a settembre, 27,57% da ottobre, media 27,12%.
+# Serve per avvisare chi in quegli anni ha lavorato solo per una parte dell'anno.
+anni_con_aliquota_media = [
+    1947, 1948, 1952, 1955, 1958, 1962, 1963, 1964, 1965, 1968, 1974, 1975, 1980, 1982, 1991, 1992, 1995,
+]
+
 # Aliquote contributive IVS del FPLD, in percentuale, ponderate negli anni in cui sono cambiate.
 # - 1946-1995: Allegato 3; 1996-2000: Allegato 12.
 # - dal 2007: 33% (art. 1, c. 769, L. 296/2006: +0,30). Fino al 2006 resta 32,70%.

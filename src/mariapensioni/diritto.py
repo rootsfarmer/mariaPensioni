@@ -25,7 +25,7 @@ from .contributivo import CalcoloContributivo, calcola_contributivo
 from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
 from .modelli import Caso, Ipotesi
 from .normativa import Durata, Normativa, Periodo, Prestazione
-from .opzione import avvertenze_opzione, motivo_opzione_non_calcolabile
+from .opzione import avvertenze_opzione, motivo_opzione_non_calcolabile, requisito_opzione_mancante
 from .retributivo import Quota, calcola_quote
 
 GIORNI_ANNO = 365.25
@@ -514,10 +514,14 @@ def verifica_prestazione(
         esito.quote_retributive = quote
         esito.importo_mensile = importo_retributivo
         # Confronto con l'opzione contributiva: possibile solo con meno di 18 anni al 1995,
-        # almeno 15 anni in tutto e almeno 5 dopo il 1995.
+        # almeno 15 anni in tutto e almeno 5 dopo il 1995 (contati fino al giorno prima della pensione).
         confronto = caso.sistema == "misto" and importo_retributivo is not None
+        settimane = settimane_alla_data(caso, caso.settimane_totali, data_dec - timedelta(days=1))
+        mancante = requisito_opzione_mancante(caso, settimane)
         motivo = motivo_opzione_non_calcolabile(caso)
-        if confronto and motivo:
+        if confronto and mancante:
+            esito.note.append(f"Opzione contributiva non possibile: {mancante}.")
+        elif confronto and motivo:
             esito.note.append(f"Importo con l'opzione contributiva non calcolato: {motivo}.")
         elif confronto:
             opzione = importo_con_opzione(caso, data_dec, normativa, ipotesi)
@@ -526,7 +530,6 @@ def verifica_prestazione(
             esito.note.append(
                 f"Con l'opzione contributiva: {formatta_euro(opzione)} al mese "
                 f"({formatta_euro(abs(differenza))} {'in più' if differenza > 0 else 'in meno'}). "
-                "Possibile con almeno 15 anni di contributi, di cui 5 dal 1996. "
                 "Contributi prima del 1996 calcolati come da circ. INPS 181/2001. Prima di scegliere "
                 "chiedere il conteggio all'INPS."
             )

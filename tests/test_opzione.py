@@ -15,7 +15,12 @@ from mariapensioni.contributivo import calcola_contributivo
 from mariapensioni.input_caso import leggi_caso
 from mariapensioni.modelli import AnnoRetributivo, Caso, Ipotesi
 from mariapensioni.normativa import LIRE_PER_EURO, Normativa
-from mariapensioni.opzione import avvertenze_opzione, contributi_ante_1996, motivo_opzione_non_calcolabile
+from mariapensioni.opzione import (
+    avvertenze_opzione,
+    contributi_ante_1996,
+    motivo_opzione_non_calcolabile,
+    requisito_opzione_mancante,
+)
 from mariapensioni.simulazione import simula
 
 N = Normativa()
@@ -91,7 +96,8 @@ def test_fuori_perimetro_nessun_importo():
 
 def test_avvertenze():
     assert motivo_opzione_non_calcolabile(caso_misto()) is None
-    assert avvertenze_opzione(caso_misto(), N) == []
+    # L'esempio ha 44 settimane nel 1982, anno in cui l'aliquota è cambiata a luglio.
+    assert ["(1982)" in a for a in avvertenze_opzione(caso_misto(), N)] == [True]
     assert "completare le retribuzioni" in avvertenze_opzione(caso_misto(settimane_al_1995=800), N)[0]
     # 60.000.000 di lire nel 1995: oltre la prima fascia di 57.578.000
     ricco = caso_misto(settimane_al_1995=52, retribuzioni=[AnnoRetributivo(anno=1995, imponibile=60_000_000 / LIRE_PER_EURO)])
@@ -104,3 +110,42 @@ def test_righe_dello_stesso_anno_si_sommano():
     due = replace(uno, retribuzioni=[AnnoRetributivo(anno=1995, imponibile=6_000, settimane=26)] * 2)
     montanti = [calcola_contributivo(c, date(2027, 1, 1), N, IPOTESI, Avvisi()).montante for c in (uno, due)]
     assert montanti[0] == pytest.approx(montanti[1])
+
+
+@pytest.mark.parametrize("totali, al_1995, manca", [
+    (780, 520, None),  # 15 anni esatti, di cui 5 dal 1996
+    (779, 500, "15 anni"),
+    (1100, 841, "5 anni"),  # 259 settimane dal 1996
+    (1100, 840, None),
+    (1100, None, "non si sa"),
+])
+def test_requisiti_per_scegliere_l_opzione(totali, al_1995, manca):
+    risultato = requisito_opzione_mancante(caso_misto(settimane_al_1995=al_1995), totali)
+    assert risultato is None if manca is None else manca in risultato
+
+
+def test_senza_5_anni_dal_1996_nessun_importo():
+    # 20 anni e più in tutto, ma solo 200 settimane dal 1996: la vecchiaia c'è, l'opzione no.
+    caso = caso_misto(settimane_totali=1_100, settimane_al_1995=900, retribuzione_annua_futura=0,
+                      settimane_annue_future=0)
+    vecchiaia = next(e for e in simula(caso, IPOTESI).esiti if e.codice == "vecchiaia")
+    assert vecchiaia.importo_mensile > 0
+    assert vecchiaia.importo_opzione is None
+    assert any("Opzione contributiva non possibile" in n and "qui 200" in n for n in vecchiaia.note)
+
+
+def test_i_5_anni_si_contano_alla_decorrenza():
+    # 200 settimane dal 1996 alla data dell'estratto, ma continua a lavorare fino alla pensione (2028).
+    caso = caso_misto(settimane_totali=1_100, settimane_al_1995=900)
+    vecchiaia = next(e for e in simula(caso, IPOTESI).esiti if e.codice == "vecchiaia")
+    assert vecchiaia.importo_opzione is not None
+
+
+def test_avviso_anno_parziale_con_aliquota_cambiata():
+    def avvisi(anno, settimane):
+        righe = [AnnoRetributivo(anno=anno, imponibile=5_000, settimane=settimane)]
+        return avvertenze_opzione(caso_misto(settimane_al_1995=settimane, retribuzioni=righe), N)
+
+    assert "(1995)" in avvisi(1995, 20)[0]
+    assert avvisi(1995, 52) == []  # anno intero: la media è giusta
+    assert avvisi(1994, 20) == []  # aliquota uguale tutto l'anno

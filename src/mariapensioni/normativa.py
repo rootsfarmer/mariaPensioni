@@ -131,6 +131,7 @@ class Normativa:
 
         opz = leggi("opzione.toml")
         self._aliquote_opzione = {int(k): float(v) for k, v in opz["aliquote"].items()}
+        self._anni_aliquota_media = set(opz["anni_con_aliquota_media"])
         self._massimali_lire = {int(k): float(v) for k, v in opz["massimali_lire"].items()}
         self._prima_fascia_lire = {int(k): float(v) for k, v in opz["prima_fascia_lire"].items()}
 
@@ -281,6 +282,10 @@ class Normativa:
     def aliquota_ante_1996(self, anno: int) -> float:
         """Aliquota contributiva FPLD dell'anno, in percentuale. Esempio: 1994 -> 26,97."""
         return self._dato_ante_1996(self._aliquote_opzione, "aliquota", anno)
+
+    def aliquota_cambiata_nell_anno(self, anno: int) -> bool:
+        """True se l'aliquota dell'anno è una media, perché è cambiata a metà anno. Esempio: 1995."""
+        return anno in self._anni_aliquota_media
 
     def massimale_ante_1996(self, anno: int) -> float:
         """Massimale annuo in euro. Esempio: 1995 -> 125.237.000 lire / 1936,27 = 64.679,51 €."""
