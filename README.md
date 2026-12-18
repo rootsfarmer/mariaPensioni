@@ -18,7 +18,7 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   al 31/12/1995) o retributivo (almeno 18 anni), con le quote retributive A e B e la quota
   contributiva C. La parte di retribuzione sopra il tetto pensionabile rende meno.
 - Per chi ha contributi prima del 1996 confronta l'importo con quello dell'opzione per il
-  calcolo contributivo.
+  calcolo contributivo (circ. INPS 181/2001), se i contributi sono tutti da dipendente privato.
 - Gestioni: lavoratori dipendenti (FPLD), artigiani, commercianti e Gestione Separata.
   Per artigiani e commercianti usa le loro aliquote e le medie dei redditi degli autonomi
   (quota A sugli ultimi 10 anni, quota B sugli ultimi 15); nella Gestione Separata l'aliquota

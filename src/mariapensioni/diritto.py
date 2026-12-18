@@ -25,6 +25,7 @@ from .contributivo import CalcoloContributivo, calcola_contributivo
 from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
 from .modelli import Caso, Ipotesi
 from .normativa import Durata, Normativa, Periodo, Prestazione
+from .opzione import avvertenze_opzione, motivo_opzione_non_calcolabile
 from .retributivo import Quota, calcola_quote
 
 GIORNI_ANNO = 365.25
@@ -514,7 +515,11 @@ def verifica_prestazione(
         esito.importo_mensile = importo_retributivo
         # Confronto con l'opzione contributiva: possibile solo con meno di 18 anni al 1995,
         # almeno 15 anni in tutto e almeno 5 dopo il 1995.
-        if caso.sistema == "misto" and importo_retributivo is not None:
+        confronto = caso.sistema == "misto" and importo_retributivo is not None
+        motivo = motivo_opzione_non_calcolabile(caso)
+        if confronto and motivo:
+            esito.note.append(f"Importo con l'opzione contributiva non calcolato: {motivo}.")
+        elif confronto:
             opzione = importo_con_opzione(caso, data_dec, normativa, ipotesi)
             esito.importo_opzione = opzione
             differenza = opzione - importo_retributivo
@@ -522,11 +527,10 @@ def verifica_prestazione(
                 f"Con l'opzione contributiva: {formatta_euro(opzione)} al mese "
                 f"({formatta_euro(abs(differenza))} {'in più' if differenza > 0 else 'in meno'}). "
                 "Possibile con almeno 15 anni di contributi, di cui 5 dal 1996. "
-                # Il metodo per i contributi prima del 1996 è in verifica sulle fonti INPS:
-                # finché non è confermato, l'importo va preso come indicativo.
-                "Importo approssimato: il calcolo dei contributi prima del 1996 con l'opzione è in "
-                "verifica sulle circolari INPS; non basare la scelta solo su questo confronto."
+                "Contributi prima del 1996 calcolati come da circ. INPS 181/2001. Prima di scegliere "
+                "chiedere il conteggio all'INPS."
             )
+            esito.note.extend(avvertenze_opzione(caso, normativa))
         # Integrazione al minimo: solo per chi ha contributi prima del 1996.
         if importo_retributivo is not None:
             minimo = normativa.trattamento_minimo(data_dec.year, avvisi)

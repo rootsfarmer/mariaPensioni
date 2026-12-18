@@ -26,6 +26,7 @@ from .avvisi import Avvisi
 from .date_utils import eta_in_mesi, formatta_mesi
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
+from .opzione import contributi_ante_1996, retribuzioni_ante_1996
 
 
 @dataclass
@@ -158,9 +159,10 @@ def calcola_contributivo(
     - `mesi_eta_in_piu`: per il beneficio delle madri si usa il coefficiente di un'età
       superiore (12 mesi con 1 o 2 figli, 24 con 3 o più).
 
-    Opzione contributiva: i contributi degli anni prima del 1996 valgono
-    imponibile x aliquota x B[anno] / B[1995] (coefficienti della quota B riportati al 1995)
-    e poi si capitalizzano dal 1996 con i tassi ordinari.
+    Contributi prima del 1996:
+    - opzione contributiva: circ. INPS 181/2001, spiegata in `opzione.py`;
+    - computo nella Gestione Separata: stima, imponibile x aliquota x B[anno] / B[1995]
+      (coefficienti della quota B riportati al 1995), poi i tassi ordinari dal 1996.
     """
     anno_d = decorrenza.year
     anni_ipotizzati: set[int] = set()
@@ -186,6 +188,12 @@ def calcola_contributivo(
                 )
         return valore
 
+    if caso.opzione_contributiva:
+        # Si suppone che l'opzione si eserciti nell'anno della decorrenza.
+        for p in contributi_ante_1996(retribuzioni_ante_1996(caso), anno_d, normativa):
+            fattore = fattore_capitalizzazione(p.rivalutati_dal, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
+            righe.append(RigaMontante(p.anno, caso.gestione, p.imponibile, p.aliquota, p.contributi, fattore, p.contributi * fattore, False))
+
     for a in anni_di_lavoro(caso, decorrenza - timedelta(days=1), massimale if caso.calcolo_contributivo else None):
         prima_del_1996 = a.anno < 1996
         if a.anno > anno_d:
@@ -193,7 +201,7 @@ def calcola_contributivo(
         # Le altre gestioni entrano solo con il computo in Gestione Separata.
         if a.gestione != caso.gestione and not caso.computo_gs:
             continue
-        if prima_del_1996 and not caso.contributivo_integrale:
+        if prima_del_1996 and not caso.computo_gs:  # con l'opzione sono già stati calcolati sopra
             continue
         if not prima_del_1996 and a.anno < dal_anno:
             continue
@@ -205,8 +213,8 @@ def calcola_contributivo(
             if rapporto is None:
                 avvisi.aggiungi_anno(
                     "opzione_senza_coefficiente", a.anno,
-                    "Retribuzione del {anni} senza coefficiente di rivalutazione: esclusa dall'opzione contributiva.",
-                    "Retribuzioni degli anni {anni} senza coefficiente di rivalutazione: escluse dall'opzione contributiva.",
+                    "Retribuzione del {anni} senza coefficiente di rivalutazione: esclusa dal computo.",
+                    "Retribuzioni degli anni {anni} senza coefficiente di rivalutazione: escluse dal computo.",
                 )
                 continue
             contributi *= rapporto

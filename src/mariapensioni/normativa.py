@@ -15,6 +15,8 @@ from pathlib import Path
 
 from .avvisi import Avvisi
 
+LIRE_PER_EURO = 1936.27
+
 _DURATA_RE = re.compile(r"^\s*(?:(\d+)\s*a)?\s*(?:(\d+)\s*m)?\s*$")
 
 
@@ -127,6 +129,11 @@ class Normativa:
         }
         self._maggiorazione_quota_b = riv["maggiorazione_quota_b"] / 100
 
+        opz = leggi("opzione.toml")
+        self._aliquote_opzione = {int(k): float(v) for k, v in opz["aliquote"].items()}
+        self._massimali_lire = {int(k): float(v) for k, v in opz["massimali_lire"].items()}
+        self._prima_fascia_lire = {int(k): float(v) for k, v in opz["prima_fascia_lire"].items()}
+
         ren = leggi("rendimenti.toml")
         self._tetto = {int(k): float(v) for k, v in ren["tetto"].items()}
         self._fasce = {"A": ren["quota_a"], "B": ren["quota_b"]}
@@ -145,6 +152,7 @@ class Normativa:
             "importi": imp["aggiornato"],
             "rivalutazione delle retribuzioni": riv["aggiornato"],
             "aliquote": aliq["aggiornato"],
+            "opzione contributiva (anni fino al 1995)": opz["aggiornato"],
             "rendimenti e tetto pensionabile": ren["aggiornato"],
         }
 
@@ -256,12 +264,45 @@ class Normativa:
         return fattore_annuo ** max(0, anno_decorrenza - 1 - anno)
 
     def rapporto_quota_b_al_1995(self, anno: int) -> float | None:
-        """B[anno] / B[1995]: riporta al 1995 la retribuzione di un anno precedente (opzione contributiva).
+        """B[anno] / B[1995]: riporta al 1995 la retribuzione di un anno precedente (computo).
         Esempio: 1990 -> 3,1006 / 2,3330 = 1,329."""
         tabella = self._rivalutazione["B"]
         if anno not in tabella:
             return None
         return tabella[anno] / tabella[1995]
+
+    # --- opzione contributiva: anni fino al 1995 (circ. INPS 181/2001) ---------------------
+
+    def _dato_ante_1996(self, tabella: dict[int, float], nome: str, anno: int) -> float:
+        if anno not in tabella:
+            raise ValueError(f"Opzione contributiva: {nome} del {anno} non in tabella")
+        return tabella[anno]
+
+    def aliquota_ante_1996(self, anno: int) -> float:
+        """Aliquota contributiva FPLD dell'anno, in percentuale. Esempio: 1994 -> 26,97."""
+        return self._dato_ante_1996(self._aliquote_opzione, "aliquota", anno)
+
+    def massimale_ante_1996(self, anno: int) -> float:
+        """Massimale annuo in euro. Esempio: 1995 -> 125.237.000 lire / 1936,27 = 64.679,51 €."""
+        return self._dato_ante_1996(self._massimali_lire, "massimale", anno) / LIRE_PER_EURO
+
+    def prima_fascia_ante_1996(self, anno: int) -> float:
+        """Retribuzione in euro oltre cui spetta la maggiorazione dell'1% (solo 1993-1995)."""
+        return self._prima_fascia_lire.get(anno, float("inf")) / LIRE_PER_EURO
+
+    def rivalutazione_al_1995(self, anno: int) -> float:
+        """Fattore che porta al 31/12/1995 i contributi di un anno. Esempio: 1993 -> 1,072990 x 1,065726."""
+        fattore = 1.0
+        for a in range(anno, 1995):
+            fattore *= self._dato_ante_1996(self._tassi, "coefficiente di rivalutazione", a)
+        return fattore
+
+    def media_aliquote_opzione(self, anno_opzione: int) -> float:
+        """Media delle aliquote FPLD dei 10 anni prima dell'opzione. Esempio: 2001 -> 29,71."""
+        ultimo = max(self._aliquote_opzione)
+        anni = range(anno_opzione - 10, anno_opzione)
+        # arrotondata a 2 decimali, come nell'Allegato 12 della circolare
+        return round(sum(self._aliquote_opzione[min(a, ultimo)] for a in anni) / 10, 2)
 
     # --- capitalizzazione ----------------------------------------------------------------
 
