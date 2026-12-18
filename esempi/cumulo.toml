@@ -1,0 +1,31 @@
+# Caso inventato: periodi mensili FPLD e Gestione Separata, senza importi pensionistici.
+# Esempio destinato alla versione 0.5; i dati anagrafici e contributivi sono fittizi.
+
+[assistito]
+nome = "Esempio cumulo"
+sesso = "F"
+data_nascita = 1959-01-10
+gestione = "FPLD"
+data_riferimento = 2026-03-31
+primo_contributo = 2006-04-01
+settimane_totali = 1040
+settimane_figurative = 0
+retribuzione_annua_futura = 0
+settimane_annue_future = 0
+numero_figli = 0
+servizio_militare = false
+altre_gestioni = ["Gestione Separata"]
+pensione_diretta = false
+ricongiunzione_accettata = false
+
+[[periodi]]
+gestione = "FPLD"
+dal = 2006-04-01
+al = 2015-03-31
+tipo = "lavoro"
+
+[[periodi]]
+gestione = "GS"
+dal = 2015-04-01
+al = 2026-03-31
+tipo = "lavoro"

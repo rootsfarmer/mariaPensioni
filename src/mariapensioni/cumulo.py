@@ -1,0 +1,279 @@
+"""Diritto in cumulo e totalizzazione, senza calcolare gli importi.
+
+Il calcolo usa periodi mensili espliciti e copre solo FPLD e Gestione Separata.
+Le regole sono lette da ``dati/cumulo.toml``; i casi fuori perimetro si fermano
+con ``da_verificare``.
+"""
+
+from __future__ import annotations
+
+import calendar
+import re
+from dataclasses import dataclass
+from datetime import date
+
+from .date_utils import aggiungi_mesi, primo_del_mese_successivo
+from .modelli import Caso, PeriodoAssicurativo
+from .normativa import Durata, Normativa
+
+GESTIONI_SUPPORTATE = {"FPLD", "GS"}
+
+
+@dataclass(frozen=True)
+class EsitoCumulo:
+    """Esito di diritto privo di importi pensionistici."""
+
+    codice: str
+    nome: str
+    diritto: bool | None
+    stato: str
+    mesi_utili: int
+    mesi_richiesti: int | None
+    mesi_sovrapposti: int
+    data_maturazione: date | None
+    decorrenza: date | None
+    norma: str
+    fonti: tuple[str, ...]
+    note: tuple[str, ...] = ()
+
+
+def _normalizza_gestione(valore: str) -> str:
+    """Riconosce i nomi usati nei casi e negli estratti conto INPS."""
+    testo = str(valore).strip().upper()
+    if testo == "GS" or "GESTIONE SEPARATA" in testo or re.search(r"\bGS\b", testo):
+        return "GS"
+    if "FPLD" in testo or "LAVORO DIPENDENTE" in testo:
+        return "FPLD"
+    if "ARTIGIAN" in testo or re.search(r"\bART\b", testo):
+        return "ART"
+    if "COMMERCIANT" in testo or re.search(r"\bCOM\b", testo):
+        return "COM"
+    return testo
+
+
+def _indice_mese(giorno: date) -> int:
+    return giorno.year * 12 + giorno.month - 1
+
+
+def _mesi_periodo(periodo: PeriodoAssicurativo) -> set[int]:
+    return set(range(_indice_mese(periodo.dal), _indice_mese(periodo.al) + 1))
+
+
+def _insiemi_mesi(periodi: list[PeriodoAssicurativo]) -> tuple[set[int], set[int], int]:
+    """Mesi distinti totali, mesi al netto di disoccupazione e malattia, sovrapposizioni."""
+    tutti: set[int] = set()
+    mesi_netti: set[int] = set()
+    conteggio_righe = 0
+    for periodo in periodi:
+        mesi = _mesi_periodo(periodo)
+        conteggio_righe += len(mesi)
+        tutti.update(mesi)
+        if periodo.tipo not in {"disoccupazione", "malattia"}:
+            mesi_netti.update(mesi)
+    return tutti, mesi_netti, conteggio_righe - len(tutti)
+
+
+def _ultimo_giorno(indice_mese: int) -> date:
+    anno, mese_zero = divmod(indice_mese, 12)
+    mese = mese_zero + 1
+    return date(anno, mese, calendar.monthrange(anno, mese)[1])
+
+
+def _data_maturazione(mesi: set[int], richiesti: int) -> date | None:
+    ordinati = sorted(mesi)
+    if len(ordinati) < richiesti:
+        return None
+    return _ultimo_giorno(ordinati[richiesti - 1])
+
+
+def _data_decorrenza(maturazione: date, domanda: date, finestra_mesi: int) -> date:
+    fine_finestra = aggiungi_mesi(maturazione, finestra_mesi)
+    decorrenza_finestra = primo_del_mese_successivo(fine_finestra)
+    decorrenza_domanda = primo_del_mese_successivo(domanda)
+    return max(decorrenza_finestra, decorrenza_domanda)
+
+
+def _mesi_requisito(valore, sesso: str | None = None) -> int | None:
+    if isinstance(valore, dict):
+        if sesso not in valore:
+            return None
+        valore = valore[sesso]
+    if not valore:
+        return None
+    return Durata.da_testo(str(valore)).in_mesi
+
+
+def _esito(
+    regola: dict,
+    codice: str,
+    diritto: bool | None,
+    stato: str,
+    mesi_utili: int,
+    mesi_richiesti: int | None,
+    mesi_sovrapposti: int,
+    nota: str,
+    maturazione: date | None = None,
+    decorrenza: date | None = None,
+) -> EsitoCumulo:
+    note = tuple(regola.get("note", [])) + ((nota,) if nota else ())
+    return EsitoCumulo(
+        codice=codice,
+        nome=regola["nome"],
+        diritto=diritto,
+        stato=stato,
+        mesi_utili=mesi_utili,
+        mesi_richiesti=mesi_richiesti,
+        mesi_sovrapposti=mesi_sovrapposti,
+        data_maturazione=maturazione,
+        decorrenza=decorrenza,
+        norma=regola["norma"],
+        fonti=tuple(regola.get("fonti", [])),
+        note=note,
+    )
+
+
+def _esiti_da_verificare(
+    regole: dict,
+    periodi: list[PeriodoAssicurativo],
+    nota: str,
+    sesso: str,
+) -> list[EsitoCumulo]:
+    tutti, mesi_netti, sovrapposti = _insiemi_mesi(periodi)
+    esiti = []
+    for codice, regola in regole.items():
+        utili = mesi_netti if codice == "totalizzazione_anzianita" else tutti
+        soglia = _mesi_requisito(regola.get("contributi"), sesso)
+        esiti.append(_esito(regola, codice, None, "da_verificare", len(utili), soglia,
+                            sovrapposti, nota))
+    regola_ricongiunzione = {
+        "nome": "Ricongiunzione",
+        "norma": "L. 29/1979; L. 45/1990",
+        "fonti": (),
+    }
+    esiti.append(_esito(regola_ricongiunzione, "ricongiunzione", None,
+                        "costo_da_chiedere_all_ente", len(tutti), None,
+                        sovrapposti, "Per conoscere l'onere, chiedere il preventivo all'ente competente."))
+    return esiti
+
+
+def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumulo]:
+    """Calcola il solo diritto 2026 se il caso contiene periodi espliciti.
+
+    Per le finestre, la domanda è la data di elaborazione del caso. La maturazione
+    dopo il 2026 è sospesa perché i requisiti successivi non sono in questa tabella.
+    """
+    periodi = caso.periodi
+    if not periodi:
+        return []
+
+    regole = normativa.regole_cumulo["prestazioni"]
+    anno_regole = int(normativa.regole_cumulo["anno_regole"])
+    taglio_ricongiunzione = normativa.regole_cumulo["ricongiunzione_taglio"]
+    if any(periodo.al > caso.data_riferimento for periodo in periodi):
+        return _esiti_da_verificare(
+            regole, periodi,
+            "Un periodo termina dopo la data dell'estratto: correggere l'intervallo o aggiornare la data di riferimento.",
+            caso.sesso,
+        )
+    tutti, mesi_netti, sovrapposti = _insiemi_mesi(periodi)
+    gestioni_presenti = {_normalizza_gestione(p.gestione) for p in periodi}
+
+    dichiarate = {_normalizza_gestione(caso.gestione)}
+    gestioni_sconosciute: set[str] = set()
+    if caso.altre_gestioni is not None:
+        for gestione in caso.altre_gestioni:
+            normalizzata = _normalizza_gestione(gestione)
+            if normalizzata:
+                dichiarate.add(normalizzata)
+                if normalizzata not in GESTIONI_SUPPORTATE:
+                    gestioni_sconosciute.add(normalizzata)
+
+    if gestioni_presenti - GESTIONI_SUPPORTATE or gestioni_sconosciute:
+        fuori = sorted((gestioni_presenti - GESTIONI_SUPPORTATE) | gestioni_sconosciute)
+        return _esiti_da_verificare(
+            regole, periodi,
+            "Gestione non ancora calcolata dal programma (" + ", ".join(fuori) + "): verificare le regole proprie.",
+            caso.sesso,
+        )
+    dichiarate_mancanti = dichiarate - gestioni_presenti
+    if dichiarate_mancanti:
+        return _esiti_da_verificare(
+            regole, periodi,
+            "Aggiungere i periodi delle altre gestioni indicate: " + ", ".join(sorted(dichiarate_mancanti)) + ".",
+            caso.sesso,
+        )
+    if len(gestioni_presenti) < 2:
+        return _esiti_da_verificare(
+            regole, periodi,
+            "Sono indicati periodi di una sola gestione: il cumulo e la totalizzazione richiedono almeno due gestioni.",
+            caso.sesso,
+        )
+
+    esiti: list[EsitoCumulo] = []
+    for codice, regola in regole.items():
+        mesi_utili = mesi_netti if codice == "totalizzazione_anzianita" else tutti
+        soglia = _mesi_requisito(regola.get("contributi"), caso.sesso)
+        eta_mesi = _mesi_requisito(regola.get("eta"))
+
+        if (caso.pensione_diretta and codice.startswith(("cumulo", "totalizzazione"))):
+            esiti.append(_esito(regola, codice, None, "escluso", len(mesi_utili), soglia,
+                                sovrapposti, "La pensione diretta/AOI in una gestione interessata preclude l'uso di questo istituto."))
+            continue
+
+        if codice.startswith("totalizzazione") and caso.ricongiunzione_accettata:
+            data_domanda_ricongiunzione = caso.data_domanda_ricongiunzione
+            if data_domanda_ricongiunzione is None:
+                esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia,
+                                    sovrapposti, "Manca la data della domanda di ricongiunzione: verificare con l'ente."))
+                continue
+            if data_domanda_ricongiunzione >= taglio_ricongiunzione:
+                esiti.append(_esito(regola, codice, None, "escluso", len(mesi_utili), soglia,
+                                    sovrapposti, "Domanda di ricongiunzione dal 03/03/2006 compreso: totalizzazione preclusa."))
+                continue
+            esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia,
+                                sovrapposti, "Domanda anteriore al 03/03/2006: verificare la disciplina applicabile con l'ente."))
+            continue
+
+        maturazione_contributi = _data_maturazione(mesi_utili, soglia)
+        if maturazione_contributi is None:
+            esiti.append(_esito(regola, codice, False, "requisito_contributivo_mancante",
+                                len(mesi_utili), soglia, sovrapposti,
+                                "I mesi utili distinti non raggiungono il requisito."))
+            continue
+
+        # Anticipata in cumulo con contributi nel FPLD: servono anche 35 anni netti, in tutte le gestioni.
+        netti_richiesti = _mesi_requisito(regola.get("contributi_netti"))
+        if netti_richiesti and "FPLD" in gestioni_presenti:
+            maturazione_netti = _data_maturazione(mesi_netti, netti_richiesti)
+            if maturazione_netti is None:
+                esiti.append(_esito(regola, codice, False, "requisito_35_anni_mancante",
+                                    len(mesi_netti), netti_richiesti, sovrapposti,
+                                    f"Mesi totali {len(tutti)}, ma al netto di malattia e disoccupazione "
+                                    f"sono {len(mesi_netti)} su {netti_richiesti}."))
+                continue
+            maturazione_contributi = max(maturazione_contributi, maturazione_netti)
+
+        maturazione_eta = None
+        if eta_mesi is not None:
+            maturazione_eta = aggiungi_mesi(caso.data_nascita, eta_mesi)
+        maturazione = max(maturazione_contributi, maturazione_eta) if maturazione_eta else maturazione_contributi
+        if maturazione > date(anno_regole, 12, 31):
+            esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia,
+                                sovrapposti,
+                                f"La maturazione cade dopo il 31/12/{anno_regole}: i requisiti successivi non sono disponibili."))
+            continue
+
+        decorrenza = _data_decorrenza(maturazione, domanda, int(regola.get("finestra_mesi", 0)))
+        esiti.append(_esito(regola, codice, True, "diritto_maturato", len(mesi_utili), soglia,
+                            sovrapposti, "Diritto verificato nel perimetro FPLD e Gestione Separata.",
+                            maturazione, decorrenza))
+
+    regola_ricongiunzione = {
+        "nome": "Ricongiunzione",
+        "norma": "L. 29/1979; L. 45/1990",
+        "fonti": (),
+    }
+    esiti.append(_esito(regola_ricongiunzione, "ricongiunzione", None,
+                        "costo_da_chiedere_all_ente", len(tutti), None,
+                        sovrapposti, "Per conoscere l'onere, chiedere il preventivo all'ente competente."))
+    return esiti

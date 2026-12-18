@@ -5,7 +5,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from .modelli import AnnoRetributivo, Caso, ContributiAnno
+from .modelli import AnnoRetributivo, Caso, ContributiAnno, PeriodoAssicurativo
 
 _CAMPI_CASO = {
     "nome", "sesso", "data_nascita", "gestione", "data_riferimento", "primo_contributo",
@@ -16,7 +16,11 @@ _CAMPI_CASO = {
     "settimane_annue_future", "data_cessazione",
     # Gestione Separata e computo (versione 0.3)
     "aliquota_futura", "settimane_gestione_separata", "computo_gs",
+    # Cumulo, totalizzazione e ricongiunzione (versione 0.5)
+    "pensione_diretta", "ricongiunzione_accettata", "data_domanda_ricongiunzione",
 }
+
+_CAMPI_PERIODO = {"gestione", "dal", "al", "tipo"}
 
 
 def leggi_caso(percorso: str | Path) -> Caso:
@@ -57,4 +61,32 @@ def caso_da_dizionario(dati: dict) -> Caso:
         )
         for c in dati.get("contributi", [])
     ]
-    return Caso(retribuzioni=retribuzioni, contributi_per_anno=contributi, **assistito)
+    periodi = []
+    righe_periodi = dati.get("periodi", [])
+    if not isinstance(righe_periodi, list):
+        raise ValueError("La sezione periodi deve usare una o più tabelle [[periodi]].")
+    for numero, periodo in enumerate(righe_periodi, start=1):
+        if not isinstance(periodo, dict):
+            raise ValueError(f"Il periodo {numero} deve essere una tabella TOML.")
+        sconosciuti_periodo = set(periodo) - _CAMPI_PERIODO
+        mancanti = {"gestione", "dal", "al"} - set(periodo)
+        if sconosciuti_periodo:
+            raise ValueError(
+                f"Campi non riconosciuti nel periodo {numero}: {', '.join(sorted(sconosciuti_periodo))}"
+            )
+        if mancanti:
+            raise ValueError(
+                f"Nel periodo {numero} mancano: {', '.join(sorted(mancanti))}."
+            )
+        periodi.append(PeriodoAssicurativo(
+            gestione=str(periodo["gestione"]),
+            dal=periodo["dal"],
+            al=periodo["al"],
+            tipo=str(periodo.get("tipo", "lavoro")),
+        ))
+    return Caso(
+        retribuzioni=retribuzioni,
+        contributi_per_anno=contributi,
+        periodi=periodi,
+        **assistito,
+    )

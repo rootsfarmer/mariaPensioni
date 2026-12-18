@@ -88,6 +88,31 @@ def _scrivi_esiti(a, esiti, r: Risultato, dettaglio: bool) -> None:
         a("")
 
 
+def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
+    """Stampa il solo diritto in cumulo/totalizzazione, senza simulare importi."""
+    a("CUMULO E TOTALIZZAZIONE (solo diritto, senza importi)")
+    for e in r.esiti_cumulo:
+        a(f"  {e.nome} — {e.stato.replace('all_ente', "all'ente").replace('_', ' ').upper()}")
+        if e.codice == "ricongiunzione":
+            a("    Per conoscere l'onere, chiedere il costo all'ente competente.")
+            a("")
+            continue
+        a(f"    Mesi utili: {formatta_mesi(e.mesi_utili)}")
+        if e.mesi_richiesti is not None:
+            a(f"    Mesi richiesti: {formatta_mesi(e.mesi_richiesti)}")
+        if e.mesi_sovrapposti:
+            a(f"    Mesi sovrapposti conteggiati una sola volta: {e.mesi_sovrapposti}")
+        if e.data_maturazione:
+            maturazione = formatta_mese(e.data_maturazione) if r.anonimo else formatta_data(e.data_maturazione)
+            a(f"    Maturazione: {maturazione}    Decorrenza: {formatta_data(e.decorrenza)}")
+        a(f"    Norma: {e.norma}")
+        for nota in e.note:
+            a(f"    - {nota}")
+        for fonte in e.fonti:
+            a(f"    Fonte: {fonte}")
+        a("")
+
+
 def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     c = r.caso
     righe: list[str] = []
@@ -122,6 +147,8 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     righe.extend(grafici_situazione(r))
     a("VERIFICA DEL DIRITTO")
     _scrivi_esiti(a, r.esiti, r, dettaglio)
+    if r.esiti_cumulo:
+        _scrivi_esiti_cumulo(a, r)
     if r.esiti_computo:
         a("CON IL COMPUTO NELLA GESTIONE SEPARATA (confronto)")
         a("  Tutti i contributi, anche delle altre gestioni, calcolati con il contributivo nella Gestione "
@@ -163,9 +190,18 @@ def _serializza(valore):
 def resoconto_json(r: Risultato) -> str:
     dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
     dati.update(asdict(r))
+    # Mantiene invariato il JSON storico quando il caso non contiene periodi di cumulo.
+    if not r.esiti_cumulo:
+        dati.pop("esiti_cumulo", None)
+    if not r.caso.periodi:
+        for campo in ("periodi", "pensione_diretta", "ricongiunzione_accettata", "data_domanda_ricongiunzione"):
+            dati["caso"].pop(campo, None)
     if r.anonimo:
         # solo anno e mese della maturazione: il giorno farebbe risalire alla data di nascita
         for e in dati["esiti"] + dati["esiti_computo"]:
+            if e["data_maturazione"]:
+                e["data_maturazione"] = e["data_maturazione"].strftime("%Y-%m")
+        for e in dati.get("esiti_cumulo", []):
             if e["data_maturazione"]:
                 e["data_maturazione"] = e["data_maturazione"].strftime("%Y-%m")
     return json.dumps(dati, default=_serializza, ensure_ascii=False, indent=2)

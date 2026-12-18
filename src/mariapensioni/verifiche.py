@@ -156,7 +156,7 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
         ))
 
     # --- altre gestioni: cumulo, totalizzazione, ricongiunzione -----------------------
-    if caso.altre_gestioni is None:
+    if caso.altre_gestioni is None and not caso.periodi:
         v.append(Verifica(
             "Contributi in altre gestioni",
             "Chiedere se ci sono contributi in altre gestioni o casse (Gestione Separata, artigiani, "
@@ -165,13 +165,31 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
         ))
     elif caso.altre_gestioni:
         gestioni = ", ".join(caso.altre_gestioni)
+        if not caso.periodi:
+            testo = (
+                "Per verificare il diritto in cumulo o totalizzazione, aggiungere nella sezione [[periodi]] "
+                "la gestione, le date e il tipo di ogni periodo (per ora FPLD e Gestione Separata)."
+            )
+        else:
+            testo = (
+                "Il diritto in cumulo e totalizzazione è nella sezione dedicata, senza importi: controllare "
+                "che i periodi comprendano tutte le gestioni e che malattia e disoccupazione siano indicate."
+            )
         v.append(Verifica(
             "Cumulo, totalizzazione, ricongiunzione",
             f"Contributi anche in: {gestioni}. Confrontare le strade per unirli: cumulo (gratuito, ogni "
             "gestione calcola la sua quota con le proprie regole), totalizzazione (gratuita, calcolo "
             "contributivo, finestre più lunghe), ricongiunzione (onerosa, un'unica gestione e un unico "
-            "calcolo), computo in Gestione Separata. Calcolo automatico previsto nella versione 0.5.",
+            "calcolo), computo in Gestione Separata. " + testo,
             norma="L. 228/2012; D.Lgs. 42/2006; L. 29/1979; L. 45/1990",
+        ))
+    elif caso.altre_gestioni is None and caso.periodi:
+        v.append(Verifica(
+            "Conferma delle gestioni",
+            "Sono stati inseriti periodi per più gestioni ma non è indicato l'elenco completo delle altre "
+            "gestioni. Confermare che i periodi includano tutta la posizione assicurativa.",
+            norma="L. 228/2012; D.Lgs. 42/2006",
+            domanda=True,
         ))
 
     # --- requisiti non raggiunti ------------------------------------------------------

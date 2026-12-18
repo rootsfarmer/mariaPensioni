@@ -26,6 +26,8 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 - Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
+- Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
+  totalizzazione per FPLD e Gestione Separata, senza stimare gli importi; le altre gestioni sono da verificare.
 - Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
   di 4 mesi per figlio oppure coefficiente di trasformazione di un'età superiore.
 - Segnala quando l'importo è sotto il trattamento minimo, per verificare l'integrazione al
@@ -69,6 +71,7 @@ Dalla riga di comando:
 mariapensioni calcola esempi/contributivo_puro.toml
 mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante anno per anno
 mariapensioni calcola esempi/sistema_misto.toml --json            # risultato in JSON
+mariapensioni calcola esempi/cumulo.toml                         # esempio di periodi in più gestioni
 mariapensioni importa estratto.xml -o caso.toml                   # dall'estratto conto INPS in XML
 mariapensioni importa estratto.xml --ecocert ecocert.pdf -o caso.toml  # con il controllo dell'ECOCERT
 mariapensioni ecocert ecocert.pdf                                 # solo il riepilogo dell'ECOCERT

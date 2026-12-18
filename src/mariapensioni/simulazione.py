@@ -7,6 +7,7 @@ from datetime import date
 
 from .avvisi import Avvisi
 from .computo import computo_pertinente, condizioni_mancanti
+from .cumulo import EsitoCumulo, valuta_cumulo
 from .date_utils import eta_in_mesi
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
@@ -34,6 +35,8 @@ class Risultato:
     anonimo: bool = False  # True: tolti nome e date di nascita (vedi anonimo.py)
     # Gli stessi esiti con il computo nella Gestione Separata, quando è possibile (per confronto).
     esiti_computo: list[EsitoPrestazione] = field(default_factory=list)
+    # Solo diritto in cumulo/totalizzazione; nessun importo viene stimato.
+    esiti_cumulo: list[EsitoCumulo] = field(default_factory=list)
 
 
 def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | None = None) -> Risultato:
@@ -102,6 +105,7 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         aggiornamenti_tabelle=normativa.aggiornamenti,
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
         esiti_computo=esiti_computo,
+        esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione) if caso.periodi else [],
     )
 
 

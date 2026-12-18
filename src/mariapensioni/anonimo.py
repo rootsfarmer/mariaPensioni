@@ -59,6 +59,15 @@ def anonimizza(r: Risultato) -> Risultato:
             for e in esiti
         ]
 
+    def senza_giorno_cumulo(esiti):
+        return [
+            replace(
+                e,
+                data_maturazione=e.data_maturazione.replace(day=1) if e.data_maturazione else None,
+            )
+            for e in esiti
+        ]
+
     def senza_figli(testo: str) -> str:
         # le date di nascita dei figli, se compaiono intere, restano solo come mese e anno
         for d in r.caso.date_nascita_figli:
@@ -71,6 +80,7 @@ def anonimizza(r: Risultato) -> Risultato:
         caso=caso,
         esiti=senza_compleanno(r.esiti),
         esiti_computo=senza_compleanno(r.esiti_computo),
+        esiti_cumulo=senza_giorno_cumulo(r.esiti_cumulo),
         verifiche=verifiche,
         anonimo=True,
     )

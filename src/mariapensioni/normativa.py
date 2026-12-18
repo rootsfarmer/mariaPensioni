@@ -102,6 +102,8 @@ class Normativa:
         self.prestazioni: dict[str, Prestazione] = {
             codice: self._leggi_prestazione(codice, dati) for codice, dati in req["prestazioni"].items()
         }
+        regole_cumulo = leggi("cumulo.toml")
+        self.regole_cumulo: dict = regole_cumulo
 
         coeff = leggi("coefficienti_trasformazione.toml")
         self._bienni = sorted(
@@ -155,6 +157,7 @@ class Normativa:
             "aliquote": aliq["aggiornato"],
             "opzione contributiva (anni fino al 1995)": opz["aggiornato"],
             "rendimenti e tetto pensionabile": ren["aggiornato"],
+            "cumulo e totalizzazione": regole_cumulo["aggiornato"],
         }
 
     @staticmethod

@@ -1,0 +1,57 @@
+# Requisiti 2026 per il diritto in cumulo e totalizzazione.
+# Non contiene importi né regole per gestioni diverse da FPLD e Gestione Separata.
+aggiornato = 2026-12-18
+anno_regole = 2026
+ricongiunzione_taglio = 2006-03-03
+
+[prestazioni.cumulo_vecchiaia]
+nome = "Cumulo - pensione di vecchiaia"
+norma = "art. 1, commi 239-240, L. 228/2012; art. 24, comma 6, DL 201/2011"
+eta = "67a"
+contributi = "20a"
+finestra_mesi = 0
+fonti = [
+  "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-di-vecchiaia.html",
+  "https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.cumulo-dei-periodi-assicurativi-legge-n-228-del-2012-e-smi-.html",
+]
+note = ["La decorrenza è dal primo giorno del mese successivo alla maturazione o, se successiva, alla domanda."]
+
+[prestazioni.cumulo_anticipata]
+nome = "Cumulo - pensione anticipata"
+norma = "art. 1, commi 239-240, L. 228/2012; art. 24, comma 10, DL 201/2011"
+eta = ""
+contributi = { F = "41a10m", M = "42a10m" }
+# Se nel cumulo c'è il FPLD: 35 anni al netto di malattia e disoccupazione, contati su tutte le gestioni
+# (messaggio INPS 2053/2020, quesito 5; testo letto nella copia pubblicata da INCA CGIL).
+contributi_netti = "35a"
+finestra_mesi = 3
+fonti = [
+  "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-anticipata-50308.pensione-anticipata.html",
+  "https://www.cgil.lombardia.it/wp-content/uploads/2021/07/2020_07_INCA_Chiarimenti-cumulo-a-Mess.-Hermes-INPS-n.-2053.pdf",
+  "https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.cumulo-dei-periodi-assicurativi-legge-n-228-del-2012-e-smi-.html",
+]
+note = ["Con contributi nel FPLD servono anche 35 anni al netto di malattia e disoccupazione, contati su tutte le gestioni del cumulo (msg. INPS 2053/2020)."]
+
+[prestazioni.totalizzazione_vecchiaia]
+nome = "Totalizzazione - pensione di vecchiaia"
+norma = "art. 1, comma 6, D.Lgs. 42/2006"
+eta = "66a"
+contributi = "20a"
+finestra_mesi = 18
+fonti = [
+  "https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.49890.totalizzazione-dei-contributi.html",
+  "https://www.inps.it/content/dam/inps-site/it/scorporati/circolari-e-messaggi/2006/05/Circolare_7174/Allegati/9500_Circolare-numero-69-del-9-5-2006.pdf#page=5",
+]
+note = ["Decorrenza dopo la finestra mobile di 18 mesi; se la domanda è successiva, decorrenza dal mese seguente alla domanda."]
+
+[prestazioni.totalizzazione_anzianita]
+nome = "Totalizzazione - pensione di anzianità"
+norma = "art. 1, comma 6, D.Lgs. 42/2006"
+eta = ""
+contributi = "41a"
+finestra_mesi = 21
+fonti = [
+  "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-di-anzianit-in-regime-di-totalizzazione-50304.pensione-di-anzianit-in-regime-di-totalizzazione.html",
+  "https://www.inps.it/content/dam/inps-site/it/scorporati/circolari-e-messaggi/2006/05/Circolare_7174/Allegati/9500_Circolare-numero-69-del-9-5-2006.pdf#page=5",
+]
+note = ["Per il requisito sono esclusi i periodi figurativi di disoccupazione e malattia.", "Decorrenza dopo la finestra mobile di 21 mesi; se la domanda è successiva, decorrenza dal mese seguente alla domanda."]

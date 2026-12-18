@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -30,6 +31,42 @@ class ContributiAnno:
     gestione: str  # FPLD, COM, ART, EXT...
     effettive: float = 0  # lavoro
     figurative: float = 0  # disoccupazione, malattia, maternità...
+
+
+TIPI_PERIODO = {"lavoro", "disoccupazione", "malattia", "altra_figurativa"}
+
+
+@dataclass(frozen=True)
+class PeriodoAssicurativo:
+    """Periodo mensile dichiarato per cumulo o totalizzazione.
+
+    Gli estremi devono coincidere con il primo e l'ultimo giorno del mese.
+    """
+
+    gestione: str
+    dal: date
+    al: date
+    tipo: str = "lavoro"
+
+    def __post_init__(self) -> None:
+        if type(self.dal) is not date or type(self.al) is not date:
+            raise ValueError("Le date dei periodi devono essere date TOML, ad esempio 2020-01-01.")
+        if self.dal.day != 1:
+            raise ValueError("La data 'dal' del periodo deve essere il primo giorno del mese.")
+        ultimo_giorno = calendar.monthrange(self.al.year, self.al.month)[1]
+        if self.al.day != ultimo_giorno:
+            raise ValueError("La data 'al' del periodo deve essere l'ultimo giorno del mese.")
+        if self.al < self.dal:
+            raise ValueError("La fine del periodo precede l'inizio.")
+        if not isinstance(self.tipo, str):
+            raise ValueError("Il tipo del periodo deve essere un testo.")
+        tipo = self.tipo.strip().lower()
+        if tipo not in TIPI_PERIODO:
+            tipi = ", ".join(sorted(TIPI_PERIODO))
+            raise ValueError(f"Tipo di periodo non valido: {self.tipo!r}. Valori ammessi: {tipi}.")
+        object.__setattr__(self, "tipo", tipo)
+        if not isinstance(self.gestione, str) or not self.gestione.strip():
+            raise ValueError("La gestione del periodo non può essere vuota.")
 
 
 @dataclass(kw_only=True)
@@ -82,6 +119,11 @@ class Caso:
     # Avvertenze nate dalla lettura dell'estratto XML (es. giornate agricole approssimate):
     # finiscono tra le ipotesi e i limiti del resoconto.
     note_importazione: list[str] = field(default_factory=list)
+    # Periodi mensili per il diritto in cumulo/totalizzazione (versione 0.5).
+    periodi: list[PeriodoAssicurativo] = field(default_factory=list)
+    pensione_diretta: bool = False  # comprende l'AOI ai fini delle verifiche di cumulo
+    ricongiunzione_accettata: bool = False
+    data_domanda_ricongiunzione: date | None = None
 
     def __post_init__(self) -> None:
         self.sesso = self.sesso.upper()
@@ -96,6 +138,13 @@ class Caso:
             raise ValueError("Le figurative per disoccupazione e malattia superano il totale delle figurative.")
         if self.settimane_figurative > self.settimane_totali:
             raise ValueError("Le settimane figurative superano le settimane totali.")
+        for nome in ("pensione_diretta", "ricongiunzione_accettata"):
+            if not isinstance(getattr(self, nome), bool):
+                raise ValueError(f"{nome} deve essere true o false.")
+        if self.data_domanda_ricongiunzione is not None and type(self.data_domanda_ricongiunzione) is not date:
+            raise ValueError("data_domanda_ricongiunzione deve essere una data TOML (AAAA-MM-GG).")
+        if any(not isinstance(periodo, PeriodoAssicurativo) for periodo in self.periodi):
+            raise ValueError("periodi deve contenere solo record PeriodoAssicurativo.")
 
     @property
     def contributivo_puro(self) -> bool:

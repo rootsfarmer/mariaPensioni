@@ -37,6 +37,29 @@ def _esiti(r: Risultato, esiti_risultato) -> list[dict]:
     return esiti
 
 
+def _esiti_cumulo(r: Risultato) -> list[dict]:
+    esiti = []
+    for e in r.esiti_cumulo:
+        voce = {"prestazione": e.nome, "esito": e.stato}
+        if e.codice == "ricongiunzione":
+            voce["nota"] = "Chiedere il costo all'ente competente."
+        else:
+            voce["mesi_utili"] = e.mesi_utili
+            voce["mesi_richiesti"] = e.mesi_richiesti
+            voce["mesi_sovrapposti"] = e.mesi_sovrapposti
+            if e.data_maturazione:
+                voce["maturazione"] = (
+                    e.data_maturazione.strftime("%Y-%m") if r.anonimo else _data(e.data_maturazione)
+                )
+                voce["decorrenza"] = _data(e.decorrenza)
+            if e.note:
+                voce["note"] = list(e.note)
+            voce["norma"] = e.norma
+            voce["fonti"] = list(e.fonti)
+        esiti.append(voce)
+    return esiti
+
+
 def sintesi(r: Risultato) -> dict:
     c = r.caso
     dati = {
@@ -61,6 +84,8 @@ def sintesi(r: Risultato) -> dict:
     if r.esiti_computo:
         # stesse prestazioni con il computo nella Gestione Separata, per confronto
         dati["con_computo_gestione_separata"] = _esiti(r, r.esiti_computo)
+    if r.esiti_cumulo:
+        dati["esiti_cumulo_totalizzazione"] = _esiti_cumulo(r)
     return dati
 
 
