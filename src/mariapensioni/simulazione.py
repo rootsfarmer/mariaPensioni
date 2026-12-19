@@ -20,7 +20,9 @@ ORDINE_PRESTAZIONI = ("vecchiaia", "anticipata", "anticipata_contributiva", "vec
 AVVISI_PUBBLICI = (
     "Casse pubbliche: coefficienti di rivalutazione da verificare per le casse pubbliche (usati quelli del FPLD).",
     "Casse pubbliche: 2 per cento dopo il 1995 con la L. 213/2023 da verificare.",
-    "Casse pubbliche: aliquote mensili interpolate tra gli anni interi delle tabelle.",
+    "Casse pubbliche: aliquote dei mesi ricavate dalla curva delle tabelle per anni interi (scarto di qualche millesimo).",
+    "Casse pubbliche: la vecchiaia può decorrere dal giorno dopo il compleanno o la cessazione, non dal primo del mese: "
+    "da verificare.",
     "Casse pubbliche: aliquota di computo 33% (art. 1, c. 10, L. 335/1995) da verificare per queste casse.",
 )
 

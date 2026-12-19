@@ -20,6 +20,8 @@ FONTI (legge, articolo, comma)
 - L. 16/1986 (24/1/1986), Tabella A: tabella delle aliquote CPUG (GU n. 30 del 6/2/1986).
 - D.Lgs. 503/1992, artt. 7 e 13: quota A (anzianita' al 31/12/1992) e quota B (dal 1/1/1993).
 - L. 724/1994, art. 17 c. 1: 2% annuo dal 1/1/1995.
+- L. 335/1995, art. 2 c. 19: il 2% annuo non puo' dare piu' delle vecchie aliquote, cioe' della tabella
+  letta sul servizio totale (letto su Normattiva; confermato da un prospetto INPS della Cassa Sanitari).
 - Circolare INPS 78/2024 (par. 2: aliquota al 1994 secondo la tabella, "piu' 2% per il 1995")
   e messaggio INPS 787/2026 (le aliquote dell'allegato II valgono solo per le pensioni anticipate;
   quelle di vecchiaia usano 965/1965 e 16/1986).
@@ -56,11 +58,12 @@ def aliquota_tabella(mesi, tabella):
     """Aliquota in percentuale per un servizio di "mesi" mesi, letta dalla tabella.
 
     - 0 mesi -> 0.
-    - Con anni interi la riga della tabella; con mesi in piu' si interpola in modo
-      lineare tra l'anno intero e il successivo.
+    - Con anni interi la riga della tabella; con mesi in piu' si segue la curva della
+      tabella (una linea retta darebbe un po' troppo, perche' le aliquote crescono sempre di piu').
     - Oltre l'ultima riga resta il valore dell'ultima riga.
     - Mesi negativi -> ValueError.
-    Limite: la tabella ufficiale mensile puo' differire di pochi millesimi dall'interpolazione.
+    Esempio, 14 anni e 8 mesi: retta 37,091; curva 37,086, come nel prospetto INPS.
+    Limite: la tabella ufficiale mensile puo' differire di qualche millesimo.
     """
     if mesi < 0:
         raise ValueError("I mesi di servizio non possono essere negativi: " + str(mesi))
@@ -80,7 +83,11 @@ def aliquota_tabella(mesi, tabella):
     if anni + 1 not in tabella:
         raise ValueError("Nella tabella manca la riga dell'anno " + str(anni + 1))
     aliquota_successiva = tabella[anni + 1]
-    return aliquota_anno + (aliquota_successiva - aliquota_anno) * mesi_in_piu / 12
+    parte = mesi_in_piu / 12
+    aumento = aliquota_successiva - aliquota_anno
+    # Di quanto l'aumento di quest'anno supera quello dell'anno prima: e' la curva della tabella.
+    curva = aumento - (aliquota_anno - tabella[anni - 1]) if anni - 1 in tabella else 0.0
+    return aliquota_anno + aumento * parte - curva / 2 * parte * (1 - parte)
 
 
 def aliquota_allegato_ii(mesi):
@@ -108,7 +115,7 @@ def _controlla_mesi(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo):
 
 
 def _costruisci_quote(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo,
-                      base_a, media_b, aliquota_di):
+                      base_a, media_b, aliquota_di, con_tetto):
     """Calcolo comune a quote_pubbliche e quote_legge_213 (aliquota_di(mesi) -> percentuale)."""
     _controlla_mesi(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo)
     # Servizio totale al massimo 480 mesi: si tronca la fine del periodo retributivo
@@ -122,6 +129,9 @@ def _costruisci_quote(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo,
     aumento_1993_1994 = aliquota_di(mesi_al_1994) - aliquota_di(mesi_al_1992)
     aumento_dal_1995 = ALIQUOTA_ANNUA_DAL_1995 * (mesi_fine_retributivo - mesi_al_1994) / 12
     aliquota_b = aumento_1993_1994 + aumento_dal_1995
+    if con_tetto:
+        # L. 335/1995 art. 2 c. 19: in tutto non piu' della tabella letta sul servizio totale.
+        aliquota_b = min(aliquota_b, aliquota_di(mesi_fine_retributivo) - aliquota_a)
     # Aliquota totale (A + B) mai oltre il 100 per cento: se supera, si riduce la quota B.
     if aliquota_a + aliquota_b > ALIQUOTA_MASSIMA:
         aliquota_b = max(0.0, ALIQUOTA_MASSIMA - aliquota_a)
@@ -139,12 +149,13 @@ def quote_pubbliche(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, m
     - Quota A = aliquota(mesi_al_1992) * base_a (ultima retribuzione).
     - Quota B = media_b * [aliquota(mesi_al_1994) - aliquota(mesi_al_1992)
       + 2 per cento * (mesi_fine_retributivo - mesi_al_1994) / 12].
+    - Tetto: A + B non oltre aliquota(mesi_fine_retributivo) (L. 335/1995 art. 2 c. 19).
     - Servizio massimo 480 mesi: le date oltre il limite sono troncate.
     - Aliquota A + B mai oltre il 100 per cento: l'eccesso si toglie alla quota B.
     Restituisce (quota_a, quota_b). Mesi negativi o non crescenti -> ValueError.
     """
     return _costruisci_quote(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b,
-                             lambda mesi: aliquota_tabella(mesi, tabella))
+                             lambda mesi: aliquota_tabella(mesi, tabella), con_tetto=True)
 
 
 def quote_legge_213(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b):
@@ -156,7 +167,7 @@ def quote_legge_213(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, m
     e non dice nulla sul 2% dal 1995: e' una scelta prudente da confermare (vedi dubbi).
     """
     return _costruisci_quote(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b,
-                             aliquota_allegato_ii)
+                             aliquota_allegato_ii, con_tetto=False)
 
 
 def importo_retributivo(vecchio, nuovo, anticipata, requisiti_entro_2023,

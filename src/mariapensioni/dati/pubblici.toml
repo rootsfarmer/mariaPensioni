@@ -1,8 +1,8 @@
 # Tabelle delle casse pubbliche CPDEL, CPS, CPI e CPUG (letto da normativa.py).
 #
 # - tabelle.*.aliquote: aliquota di pensione per ANNI INTERI di servizio (riga 0, 1, ... 40),
-#   in PERCENTUALE: 29.865 vuol dire 0,29865 del testo di legge. I mesi si interpolano nel
-#   codice (pubblici.py), la tabella ufficiale mensile puo' differire di pochi millesimi.
+#   in PERCENTUALE: 29.865 vuol dire 0,29865 del testo di legge. I mesi si ricavano nel
+#   codice dalla curva della tabella (pubblici.py), con uno scarto di qualche millesimo.
 #   La riga 40 vale anche per piu' di 40 anni (nella legge "da 40 anni in su").
 # - Una riga che manca (DA VERIFICARE) non va inventata: basta toglierla dalla tabella e il
 #   programma, se il servizio cade li', non calcola l'importo e lo scrive negli avvisi.

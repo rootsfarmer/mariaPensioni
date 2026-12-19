@@ -59,13 +59,13 @@ def test_valori_veri_965_anni_interi():
     assert aliquota_tabella(240, {20: 45.0}) == pytest.approx(45.0)
 
 
-def test_limite_interpolazione_rispetto_a_tabella_mensile():
-    # Interpolazione 8 anni e 1 mese: 29,865 + (30,819 - 29,865)/12 = 29,9445.
-    # La tabella mensile vera (Allegato A, GU n. 204) dice 29,943: differenza 0,0015.
-    interpolato = aliquota_tabella(97, TABELLA_965)
-    assert interpolato == pytest.approx(29.9445)
-    assert interpolato != pytest.approx(29.943, abs=1e-6)
-    assert abs(interpolato - 29.943) == pytest.approx(0.0015)
+def test_mesi_seguono_la_curva_della_tabella():
+    # 8 anni e 1 mese. Retta: 29,865 + 0,954/12 = 29,9445. Curva: l'aumento dell'anno (0,954) supera di 0,045
+    # quello dell'anno prima (0,909), quindi si toglie 0,045/2 * 1/12 * 11/12 = 0,0017: 29,9428.
+    # La tabella mensile vera (Allegato A, GU n. 204) dice 29,943.
+    assert aliquota_tabella(97, {7: 28.956, **TABELLA_965}) == pytest.approx(29.943, abs=0.0005)
+    # Senza la riga dell'anno prima la curva non si conosce: resta la retta.
+    assert aliquota_tabella(97, TABELLA_965) == pytest.approx(29.9445)
 
 
 def test_allegato_ii():
@@ -103,11 +103,12 @@ def test_quote_pubbliche_zero_mesi():
 
 def test_quote_pubbliche_con_valori_veri_965():
     # 8 anni (96 mesi) al 1992 e al 1994, 12 mesi in piu' alla fine (108).
-    # Quota A: 29,865 per cento * 30000 = 8959,5. Quota B: (0) + 2 * 12/12 = 2 per cento * 10000 = 200.
+    # Quota A: 29,865 per cento * 30000 = 8959,5. Quota B: il 2 per cento supera il tetto della tabella
+    # (L. 335/1995 art. 2 c. 19): 30,819 - 29,865 = 0,954 per cento * 10000 = 95,40.
     quota_a, quota_b = quote_pubbliche(96, 96, 108, 30000, 10000, TABELLA_965)
     assert quota_a.importo_annuo == pytest.approx(8959.5)
-    assert quota_b.aliquota == pytest.approx(2.0)
-    assert quota_b.importo_annuo == pytest.approx(200.0)
+    assert quota_b.aliquota == pytest.approx(0.954)
+    assert quota_b.importo_annuo == pytest.approx(95.4)
 
 
 def test_quote_pubbliche_oltre_40_anni_e_tetto_100():

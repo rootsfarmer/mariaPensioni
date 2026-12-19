@@ -8,6 +8,7 @@ import pytest
 from mariapensioni.avvisi import Avvisi
 from mariapensioni.modelli import AnnoRetributivo, Caso, Ipotesi
 from mariapensioni.normativa import Normativa
+from mariapensioni.pubblici import quote_pubbliche
 from mariapensioni.retributivo import calcola_quote
 from mariapensioni.simulazione import simula
 
@@ -54,37 +55,38 @@ def parte_retributiva(e) -> float:
 def test_vecchiaia_vecchio_importo():
     # Vecchiaia a 67 anni (10/05/2026), decorrenza 01/06/2026: nessuna riduzione.
     # Quota A: 9 anni, tabella 965/1965 = 30,819% x 40.000 = 12.327,60.
-    # Quota B: aliquota (32,865 - 30,819) + 2% x (144 - 132)/12 = 2,046 + 2 = 4,046% x 36.000 = 1.456,56.
-    # Totale 13.784,16 l'anno = 1.060,32 al mese (13 mensilità).
+    # Quota B: (32,865 - 30,819) + 2% = 4,046%, ma il tetto (L. 335/1995 art. 2 c. 19) è la tabella a 12 anni:
+    # 33,955 - 30,819 = 3,136% x 36.000 = 1.128,96.
+    # Totale 13.456,56 l'anno = 1.035,12 al mese (13 mensilità).
     e, _ = esito(ente_locale(data_nascita=date(1959, 5, 10)), "vecchiaia")
     assert e.decorrenza == date(2026, 6, 1)
-    assert [q.importo_annuo for q in e.quote_retributive] == [pytest.approx(12327.6), pytest.approx(1456.56)]
-    assert parte_retributiva(e) == pytest.approx(1060.32)
+    assert [q.importo_annuo for q in e.quote_retributive] == [pytest.approx(12327.6), pytest.approx(1128.96)]
+    assert parte_retributiva(e) == pytest.approx(13456.56 / 13)
 
 
 def test_anticipata_con_riduzione():
     # Stesso caso, anticipata (28/02/2026), meno di 15 anni al 1995: vale il minore dei due.
     # Nuovo (allegato II, 2,5% l'anno): A = 22,5% x 40.000 = 9.000; B = (27,5 - 22,5 + 2) = 7% x 36.000 = 2.520.
-    # Nuovo = 11.520 l'anno = 886,15 al mese; vecchio 1.060,32; riduzione 174,17.
+    # Nuovo = 11.520 l'anno = 886,15 al mese; vecchio 1.035,12; riduzione 148,97.
     e, _ = esito(ente_locale(), "anticipata")
     assert parte_retributiva(e) == pytest.approx(11520 / 13)
     nota = next(n for n in e.note if n.startswith("L. 213/2023"))
-    assert "vecchio importo 1.060,32 €, nuovo importo 886,15 €, riduzione 174,17 €" in nota
+    assert "vecchio importo 1.035,12 €, nuovo importo 886,15 €, riduzione 148,97 €" in nota
 
 
 def test_sanitario_con_posticipo():
-    # Riduzione annua 13.784,16 - 11.520 = 2.264,16; per i sanitari cala di 1/36 per mese di posticipo.
+    # Riduzione annua 13.456,56 - 11.520 = 1.936,56; per i sanitari cala di 1/36 per mese di posticipo.
     def importo(mesi):
         return parte_retributiva(esito(ente_locale(sanitario=True, mesi_posticipo_sanitario=mesi), "anticipata")[0])
 
     assert importo(0) == pytest.approx(11520 / 13)  # nessun posticipo: riduzione intera
-    # 1 mese: riduzione 2.264,16 x 35/36 = 2.201,2667 -> 13.784,16 - 2.201,2667 = 11.582,8933 l'anno.
-    assert importo(1) == pytest.approx(11582.8933 / 13)
-    # 18 mesi: metà riduzione = 1.132,08 -> 12.652,08 l'anno.
-    assert importo(18) == pytest.approx(12652.08 / 13)
-    # 36 mesi (e oltre): riduzione annullata, resta il vecchio importo 13.784,16.
-    assert importo(36) == pytest.approx(13784.16 / 13)
-    assert importo(50) == pytest.approx(13784.16 / 13)
+    # 1 mese: riduzione 1.936,56 x 35/36 = 1.882,7667 -> 13.456,56 - 1.882,7667 = 11.573,7933 l'anno.
+    assert importo(1) == pytest.approx(11573.7933 / 13)
+    # 18 mesi: metà riduzione = 968,28 -> 12.488,28 l'anno.
+    assert importo(18) == pytest.approx(12488.28 / 13)
+    # 36 mesi (e oltre): riduzione annullata, resta il vecchio importo 13.456,56.
+    assert importo(36) == pytest.approx(13456.56 / 13)
+    assert importo(50) == pytest.approx(13456.56 / 13)
 
 
 def test_finestre_2026_2027_2028():
@@ -110,20 +112,21 @@ def test_finestre_2026_2027_2028():
 def test_requisiti_entro_2023_nessuna_riduzione():
     # Requisiti il 01/12/2023 (finestra 3 mesi dalla prima riga): si applica il vecchio importo, senza riduzione.
     # Retribuzione del 2022 = 36.000 x 1,1105 (coefficiente quota B, decorrenza 2026) = 39.978 di media.
-    # Quota B = 4,046% x 39.978 = 1.617,51; quota A = 12.327,60; totale 13.945,11 l'anno = 1.072,70 al mese.
+    # Quota B = 3,136% x 39.978 = 1.253,71; quota A = 12.327,60; totale 13.581,31 l'anno = 1.044,72 al mese.
     caso = ente_locale(data_riferimento=date(2023, 12, 1), retribuzioni=[AnnoRetributivo(anno=2022, imponibile=36000)])
     e, _ = esito(caso, "anticipata", Ipotesi(data_elaborazione=date(2023, 12, 5)))
     assert e.decorrenza == date(2024, 4, 1)
-    assert parte_retributiva(e) == pytest.approx(13945.10988 / 13)
+    assert parte_retributiva(e) == pytest.approx(13581.31008 / 13)
     assert any("riduzione 0,00 € (non si applica: requisiti entro il 31/12/2023)" in n for n in e.note)
 
 
 def test_almeno_15_anni_al_1995():
     # 12 anni al 1992, 14 al 1994, 15 (180 mesi) al 1995: nessuna riduzione.
-    # A = 33,955% x 40.000 = 13.582; B = (36,273 - 33,955 + 2) = 4,318% x 36.000 = 1.554,48; totale 15.136,48 = 1.164,34 al mese.
+    # A = 33,955% x 40.000 = 13.582; B = 4,318%, ma il tetto è 37,5 - 33,955 = 3,545% x 36.000 = 1.276,20;
+    # totale 14.858,20 = 1.142,94 al mese.
     caso = ente_locale(settimane_al_1992=624, settimane_al_1994=728, settimane_al_1995=780)
     e, _ = esito(caso, "anticipata")
-    assert parte_retributiva(e) == pytest.approx(15136.48 / 13)
+    assert parte_retributiva(e) == pytest.approx(14858.2 / 13)
     assert any("riduzione 0,00 € (non si applica: almeno 15 anni" in n for n in e.note)
 
 
@@ -167,11 +170,20 @@ def test_cpug_oltre_25_anni():
         assert [q.importo_annuo for q in quote] == [pytest.approx(quota_a), pytest.approx(quota_b)]
 
 
+def test_aliquote_come_nel_prospetto_inps():
+    # Percentuali di un prospetto INPS della Cassa Sanitari (sistema misto); basi di 100.000 inventate.
+    # 11 anni e 8 mesi al 1992 = 33,586; 14 anni e 8 mesi al 1995 = 37,086, cioè il tetto; quota B 3,500.
+    # Senza tetto sarebbe 35,874 (13 anni e 8 mesi) + 2 = 37,874. Scarto ammesso: un millesimo e mezzo.
+    a, b = quote_pubbliche(140, 164, 176, 100000, 100000, Normativa().aliquote_pubbliche("CPS"))
+    assert a.aliquota == pytest.approx(33.586, abs=0.0015)
+    assert b.aliquota == pytest.approx(3.5, abs=0.0015)
+
+
 def test_avvisi_sempre_presenti():
     _, r = esito(ente_locale(), "vecchiaia")
     for frase in ("coefficienti di rivalutazione da verificare per le casse pubbliche",
                   "2 per cento dopo il 1995 con la L. 213/2023 da verificare",
-                  "aliquote mensili interpolate"):
+                  "aliquote dei mesi ricavate dalla curva"):
         assert any(frase in a for a in r.avvisi)
 
 
