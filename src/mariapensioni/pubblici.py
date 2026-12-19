@@ -14,8 +14,8 @@ FONTI (legge, articolo, comma)
     e dei precoci (art. 17 DL 4/2019); esclusi i requisiti maturati entro il 31/12/2023.
     Per i sanitari la riduzione e' ridotta di 1/36 per ogni mese di posticipo rispetto
     alla prima decorrenza utile.
-  * cc. 162-163: finestre della pensione anticipata: 3 mesi (requisiti entro il 2024),
-    4 (2025), 5 (2026), 7 (2027), 9 (dal 2028).
+  * cc. 162-163: finestre della pensione anticipata, per anno di maturazione
+    (i mesi sono nella tabella dati/pubblici.toml, non nel codice).
 - L. 965/1965 (26/7/1965), Allegato A: tabella delle aliquote CPDEL, CPS, CPI (GU n. 204 del 16/8/1965).
 - L. 16/1986 (24/1/1986), Tabella A: tabella delle aliquote CPUG (GU n. 30 del 6/2/1986).
 - D.Lgs. 503/1992, artt. 7 e 13: quota A (anzianita' al 31/12/1992) e quota B (dal 1/1/1993).
@@ -183,18 +183,13 @@ def importo_retributivo(vecchio, nuovo, anticipata, requisiti_entro_2023,
     return vecchio - riduzione
 
 
-def finestra_anticipata(anno_maturazione):
+def finestra_anticipata(anno_maturazione, finestre):
     """Mesi di attesa (finestra) per la pensione anticipata, in base all'anno di maturazione.
 
-    L. 213/2023 art. 1 cc. 162-163: 3 mesi fino al 2024, 4 nel 2025, 5 nel 2026,
-    7 nel 2027, 9 dal 2028.
+    L. 213/2023 art. 1 cc. 162-163. I mesi NON stanno nel codice: arrivano dalla tabella
+    "finestre" {anno: mesi} (dati/pubblici.toml). Vale la riga dell'ultimo anno che non
+    supera l'anno di maturazione; prima del primo anno vale la prima riga.
+    Esempio con {2024: 3, 2025: 4, 2026: 5}: 2023 -> 3, 2025 -> 4, 2030 -> 5.
     """
-    if anno_maturazione <= 2024:
-        return 3
-    if anno_maturazione == 2025:
-        return 4
-    if anno_maturazione == 2026:
-        return 5
-    if anno_maturazione == 2027:
-        return 7
-    return 9
+    anni_validi = [anno for anno in finestre if anno <= anno_maturazione]
+    return finestre[max(anni_validi)] if anni_validi else finestre[min(finestre)]

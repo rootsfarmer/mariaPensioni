@@ -199,10 +199,18 @@ def test_importo_posticipo_negativo_errore():
 
 
 def test_finestre():
-    assert finestra_anticipata(2023) == 3
-    assert finestra_anticipata(2024) == 3
-    assert finestra_anticipata(2025) == 4
-    assert finestra_anticipata(2026) == 5
-    assert finestra_anticipata(2027) == 7
-    assert finestra_anticipata(2028) == 9
-    assert finestra_anticipata(2031) == 9
+    # La tabella arriva da fuori (dati/pubblici.toml): qui una copia con gli stessi anni.
+    finestre = {2024: 3, 2025: 4, 2026: 5, 2027: 7, 2028: 9}
+    assert finestra_anticipata(2023, finestre) == 3  # prima del primo anno vale la prima riga
+    assert finestra_anticipata(2024, finestre) == 3
+    assert finestra_anticipata(2025, finestre) == 4
+    assert finestra_anticipata(2026, finestre) == 5
+    assert finestra_anticipata(2027, finestre) == 7
+    assert finestra_anticipata(2028, finestre) == 9
+    assert finestra_anticipata(2031, finestre) == 9  # dopo l'ultimo anno vale l'ultima riga
+
+
+def test_finestre_leggono_la_tabella_e_non_il_codice():
+    # Tabella inventata {2020: 1, 2022: 6}: 2021 resta a 1 mese, dal 2022 sono 6.
+    assert finestra_anticipata(2021, {2020: 1, 2022: 6}) == 1
+    assert finestra_anticipata(2030, {2020: 1, 2022: 6}) == 6

@@ -13,6 +13,8 @@ _CAMPI_CASO = {
     "settimane_figurative_malattia", "settimane_figurative_altra_disoccupazione", "numero_figli", "date_nascita_figli", "servizio_militare",
     "altre_gestioni", "retribuzione_annua_futura", "settimane_al_1992", "settimane_al_1995",
     "settimane_al_2011",
+    # casse pubbliche (CPDEL, CPS, CPI, CPUG)
+    "settimane_al_1994", "ultima_retribuzione_annua", "sanitario", "mesi_posticipo_sanitario",
     "settimane_annue_future", "data_cessazione",
     # Gestione Separata e computo (versione 0.3)
     "aliquota_futura", "settimane_gestione_separata", "computo_gs",

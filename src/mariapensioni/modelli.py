@@ -91,6 +91,11 @@ class Caso:
     settimane_al_1992: float | None = None  # settimane al 31/12/1992 -> quota A
     settimane_al_1995: float | None = None  # settimane al 31/12/1995 -> sistema e quota B
     settimane_al_2011: float | None = None  # settimane al 31/12/2011 -> quota B se 18 anni al 1995
+    # Solo casse pubbliche (CPDEL, CPS, CPI, CPUG): se mancano, niente importo retributivo e un avviso.
+    settimane_al_1994: float | None = None  # settimane al 31/12/1994 -> aliquota della quota B
+    ultima_retribuzione_annua: float | None = None  # base della quota A (retribuzione annua contributiva)
+    sanitario: bool = False  # riduzione della L. 213/2023 che cala di 1/36 per ogni mese di posticipo
+    mesi_posticipo_sanitario: int = 0  # mesi di posticipo della pensione rispetto alla prima decorrenza utile
     # Dati che, se assenti (None), generano una domanda nelle verifiche.
     numero_figli: int | None = None
     date_nascita_figli: list[date] = field(default_factory=list)
@@ -136,6 +141,8 @@ class Caso:
         )
         if figurative_parziali > self.settimane_figurative:
             raise ValueError("Le figurative per disoccupazione e malattia superano il totale delle figurative.")
+        if self.mesi_posticipo_sanitario < 0:
+            raise ValueError("mesi_posticipo_sanitario non può essere negativo.")
         if self.settimane_figurative > self.settimane_totali:
             raise ValueError("Le settimane figurative superano le settimane totali.")
         for nome in ("pensione_diretta", "ricongiunzione_accettata"):

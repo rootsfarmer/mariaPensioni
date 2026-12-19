@@ -26,7 +26,7 @@ from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_m
 from .modelli import Caso, Ipotesi
 from .normativa import Durata, Normativa, Periodo, Prestazione
 from .opzione import avvertenze_opzione, motivo_opzione_non_calcolabile, requisito_opzione_mancante
-from .retributivo import Quota, calcola_quote
+from .retributivo import Quota, calcola_quote, riduzione_legge_213
 
 GIORNI_ANNO = 365.25
 # Se l'importo minimo non si raggiunge entro 10 anni dalla prima maturazione, ci si ferma.
@@ -406,6 +406,8 @@ def verifica_prestazione(
         ]
         return esito
 
+    pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"  # CPDEL, CPS, CPI, CPUG
+
     # --- 1. Data di maturazione ---------------------------------------------------------
     data_mat, periodo = maturazione(caso, prestazione)
     nota_35 = nota_senza_35_anni(caso, prestazione, data_mat, ipotesi)
@@ -428,6 +430,11 @@ def verifica_prestazione(
         esito.note.append(nota_35)
 
     # --- 2. Decorrenza ------------------------------------------------------------------
+    # Casse pubbliche, anticipata ordinaria: i mesi di finestra dipendono dall'anno di maturazione
+    # e si leggono nella tabella dati/pubblici.toml (L. 213/2023, art. 1, c. 162-163).
+    if pubblica and prestazione.codice == "anticipata":
+        prestazione = replace(prestazione, finestra_mesi=normativa.finestra_anticipata(data_mat.year))
+        esito.note.append(f"Finestra di {prestazione.finestra_mesi} mesi per la maturazione nel {data_mat.year}.")
     data_dec = decorrenza(prestazione, data_mat)
     # Se i requisiti ci sono già, la pensione non può decorrere prima della domanda.
     prima_decorrenza_possibile = primo_del_mese_successivo(ipotesi.data_elaborazione)
@@ -445,6 +452,10 @@ def verifica_prestazione(
         calcolo = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
     else:
         importo_retributivo, calcolo, quote = importo_misto(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
+        # Casse pubbliche, pensione anticipata: confronto con le aliquote della L. 213/2023 e riduzione.
+        if pubblica and quote is not None and prestazione.codice == "anticipata":
+            riduzione = riduzione_legge_213(caso, quote, data_mat <= date(2023, 12, 31), esito.note)
+            importo_retributivo -= riduzione / 13
 
     # --- 4. Importo minimo: se non basta, si sposta la maturazione mese per mese ----------
     # (le soglie riguardano solo chi ha iniziato dopo il 1995: per il misto non si applicano)
@@ -519,6 +530,8 @@ def verifica_prestazione(
         settimane = settimane_alla_data(caso, caso.settimane_totali, data_dec - timedelta(days=1))
         mancante = requisito_opzione_mancante(caso, settimane)
         motivo = motivo_opzione_non_calcolabile(caso)
+        if pubblica:
+            motivo = "calcolo non disponibile per le casse pubbliche, da verificare"
         if confronto and mancante:
             esito.note.append(f"Opzione contributiva non possibile: {mancante}.")
         elif confronto and motivo:
@@ -534,8 +547,8 @@ def verifica_prestazione(
                 "chiedere il conteggio all'INPS."
             )
             esito.note.extend(avvertenze_opzione(caso, normativa))
-        # Integrazione al minimo: solo per chi ha contributi prima del 1996.
-        if importo_retributivo is not None:
+        # Integrazione al minimo: solo per chi ha contributi prima del 1996 (non calcolata per le casse pubbliche).
+        if importo_retributivo is not None and not pubblica:
             minimo = normativa.trattamento_minimo(data_dec.year, avvisi)
             if importo_retributivo < minimo:
                 esito.importo_integrato = minimo

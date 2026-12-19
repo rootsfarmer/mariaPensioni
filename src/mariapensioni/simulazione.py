@@ -16,6 +16,14 @@ from .verifiche import Verifica, elenca_verifiche, nota_superata_da_vecchiaia
 
 ORDINE_PRESTAZIONI = ("vecchiaia", "anticipata", "anticipata_contributiva", "vecchiaia_contributiva")
 
+# Avvisi sempre presenti per CPDEL, CPS, CPI e CPUG (vedi retributivo.py e pubblici.py).
+AVVISI_PUBBLICI = (
+    "Casse pubbliche: coefficienti di rivalutazione da verificare per le casse pubbliche (usati quelli del FPLD).",
+    "Casse pubbliche: 2 per cento dopo il 1995 con la L. 213/2023 da verificare.",
+    "Casse pubbliche: aliquote mensili interpolate tra gli anni interi delle tabelle.",
+    "Casse pubbliche: aliquota di computo 33% (art. 1, c. 10, L. 335/1995) da verificare per queste casse.",
+)
+
 AVVERTENZA = (
     "Simulazione indicativa basata sui dati inseriti e sulle tabelle normative del programma. "
     "Requisiti e importi definitivi sono stabiliti dall'INPS."
@@ -55,6 +63,9 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
             "gestione del caso quella dei contributi più vecchi; il computo nella Gestione Separata "
             "il programma lo calcola da sé per il confronto."
         )
+    pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"
+    for testo in AVVISI_PUBBLICI if pubblica else ():
+        avvisi.aggiungi(testo)
     if normativa.aliquote_da_verificare(caso.gestione):
         avvisi.aggiungi(
             "Commercianti: per il montante si usa l'aliquota IVS (24% dal 2018), senza l'aliquota "
@@ -78,7 +89,13 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
     verifiche = elenca_verifiche(caso, esiti)
     # 3. Computo nella Gestione Separata: se è possibile, si rifà tutto il calcolo per confronto.
     esiti_computo: list[EsitoPrestazione] = []
-    if computo_pertinente(caso) and not caso.computo_gs:
+    if pubblica and computo_pertinente(caso):
+        verifiche.append(Verifica(
+            "Computo nella Gestione Separata",
+            "Contributi anche nella Gestione Separata: il computo non è calcolato per le casse pubbliche, da verificare.",
+            norma="art. 3 DM 282/1996",
+        ))
+    if computo_pertinente(caso) and not caso.computo_gs and not pubblica:
         mancanti = condizioni_mancanti(caso)
         if mancanti:
             verifiche.append(Verifica(
@@ -102,7 +119,8 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         esiti=esiti,
         verifiche=verifiche,
         avvisi=avvisi.come_lista(),
-        aggiornamenti_tabelle=normativa.aggiornamenti,
+        aggiornamenti_tabelle=normativa.aggiornamenti
+        | ({"casse pubbliche (tabelle 965/1965 e 16/1986, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
         esiti_computo=esiti_computo,
         esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione) if caso.periodi else [],

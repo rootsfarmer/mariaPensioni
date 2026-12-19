@@ -1,0 +1,117 @@
+# Tabelle delle casse pubbliche CPDEL, CPS, CPI e CPUG (letto da normativa.py).
+#
+# - tabelle.*.aliquote: aliquota di pensione per ANNI INTERI di servizio (riga 0, 1, ... 40),
+#   in PERCENTUALE: 29.865 vuol dire 0,29865 del testo di legge. I mesi si interpolano nel
+#   codice (pubblici.py), la tabella ufficiale mensile puo' differire di pochi millesimi.
+#   La riga 40 vale anche per piu' di 40 anni (nella legge "da 40 anni in su").
+# - Una riga che manca (DA VERIFICARE) non va inventata: basta toglierla dalla tabella e il
+#   programma, se il servizio cade li', non calcola l'importo e lo scrive negli avvisi.
+# - finestre_anticipata: mesi di attesa dopo la maturazione della pensione anticipata ordinaria,
+#   per ANNO DI MATURAZIONE; vale la riga dell'ultimo anno che non supera quello di maturazione
+#   (2024 vale anche per gli anni prima, 2028 anche per i successivi).
+# Dati inseriti il 19/12/2026 dalle fonti sotto; esempi e prove del programma usano solo dati inventati.
+
+aggiornato = 2026-12-19
+
+[tabelle.L_965_1965]
+nome = "L. 965/1965, Allegato A: CPDEL, CPS e CPI"
+fonte = "L. 26/7/1965 n. 965, Allegato A (aliquote per la quota di pensione di cui alla lettera a) dell'art. 3), GU n. 204 del 16/8/1965, p. 3923, colonna del mese 0"
+# Lettura della scansione della GU (copia apensione.it, PDF solo immagine, 300 dpi):
+# - righe 15-40: lette con certezza (valori tondi, differenze regolari di 0,1 punti);
+# - righe 0-14: alcune cifre della scansione sono ambigue (3/5/9/0); i valori scelti sono quelli
+#   che coincidono con la Tabella A della L. 16/1986 e con l'andamento regolare della curva
+#   (differenza tra due righe che cresce di 0,045 punti): DA CONFRONTARE con un'altra copia.
+# - dal 26 la 965/1965 e la 16/1986 sono DIVERSE (qui 26 = 57.3, nella 16/1986 57.627).
+[tabelle.L_965_1965.aliquote]
+0 = 23.865
+1 = 24.456
+2 = 25.093
+3 = 25.775
+4 = 26.502
+5 = 27.275
+6 = 28.093
+7 = 28.956
+8 = 29.865
+9 = 30.819
+10 = 31.819
+11 = 32.865
+12 = 33.955
+13 = 35.091
+14 = 36.273
+15 = 37.5
+16 = 38.8
+17 = 40.2
+18 = 41.7
+19 = 43.3
+20 = 45
+21 = 46.8
+22 = 48.7
+23 = 50.7
+24 = 52.8
+25 = 55
+26 = 57.3
+27 = 59.7
+28 = 62.2
+29 = 64.8
+30 = 67.5
+31 = 70.3
+32 = 73.2
+33 = 76.2
+34 = 79.3
+35 = 82.5
+36 = 85.8
+37 = 89.2
+38 = 92.7
+39 = 96.3
+40 = 100
+
+[tabelle.L_16_1986]
+nome = "L. 16/1986, Tabella A: CPUG"
+fonte = "L. 24/1/1986 n. 16, Tabella A, GU n. 30 del 6/2/1986, p. 7 (letta ingrandita a 170 dpi; valori uguali nelle due copie confrontate)"
+[tabelle.L_16_1986.aliquote]
+0 = 23.865
+1 = 24.456
+2 = 25.093
+3 = 25.775
+4 = 26.502
+5 = 27.275
+6 = 28.093
+7 = 28.956
+8 = 29.865
+9 = 30.819
+10 = 31.819
+11 = 32.865
+12 = 33.955
+13 = 35.091
+14 = 36.273
+15 = 37.5
+16 = 38.8
+17 = 40.2
+18 = 41.7
+19 = 43.3
+20 = 45
+21 = 46.8
+22 = 48.7
+23 = 50.7
+24 = 52.8
+25 = 55
+26 = 57.627
+27 = 60.253
+28 = 62.88
+29 = 65.507
+30 = 68.133
+31 = 70.76
+32 = 73.387
+33 = 76.013
+34 = 78.64
+35 = 81.266
+36 = 83.893
+37 = 86.52
+38 = 89.146
+39 = 91.773
+40 = 94.4
+
+[finestre_anticipata]
+# Mesi di finestra, per anno di maturazione dei requisiti (2024 vale anche per gli anni prima).
+fonte = "art. 1, cc. 162-163, L. 213/2023: GU n. 303 del 30/12/2023; i mesi per il 2027 e dal 2028 sono anche nella circ. INPS 28/2026 (letti da Grok)."
+mesi = { 2024 = 3, 2025 = 4, 2026 = 5, 2027 = 7, 2028 = 9 }

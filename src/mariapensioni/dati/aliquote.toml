@@ -11,6 +11,10 @@
 # - media_quota_b: dipendenti 520 (ultimi 10 anni), autonomi 780 (ultimi 15 anni).
 #   Chi al 1992 aveva meno di 15 anni usa comunque tutte le retribuzioni dal 1993.
 # Le voci elencate in "da_verificare" producono un avviso nel resoconto.
+#
+# tipo = "pubblici": casse dei dipendenti pubblici (CPDEL, CPS, CPI, CPUG). Le quote A e B si calcolano
+# con la tabella indicata in "tabella" (dati/pubblici.toml); la media della quota B usa i
+# coefficienti esistenti; l'aliquota di computo vale per il montante dal 1996.
 
 aggiornato = 2026-12-17
 
@@ -74,3 +78,40 @@ tipo = "parasubordinati"
 # per ogni anno nelle retribuzioni (campo "aliquota", come risulta dall'estratto) e, per il
 # futuro, in "aliquota_futura" del caso.
 periodi = []
+
+# Casse pubbliche: aliquota di computo 33%, art. 1, c. 10, L. 335/1995 ("iscritti all'assicurazione
+# generale obbligatoria ed alle forme sostitutive ed esclusive della medesima": letto su Normattiva).
+# Che queste quattro casse siano "forme esclusive" non e' scritto in quel testo: DA VERIFICARE.
+# media_quota_b come FPLD (520 settimane), da verificare; la quota A usa l'ultima retribuzione annua.
+
+[gestioni.CPDEL]
+nome = "Cassa pensioni dipendenti enti locali"
+tipo = "pubblici"
+tabella = "L_965_1965"
+media_quota_b = 520
+da_verificare = ["media_quota_b"]
+periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
+
+[gestioni.CPS]
+nome = "Cassa pensioni sanitari"
+tipo = "pubblici"
+tabella = "L_965_1965"
+media_quota_b = 520
+da_verificare = ["media_quota_b"]
+periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
+
+[gestioni.CPI]
+nome = "Cassa pensioni insegnanti"
+tipo = "pubblici"
+tabella = "L_965_1965"
+media_quota_b = 520
+da_verificare = ["media_quota_b"]
+periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
+
+[gestioni.CPUG]
+nome = "Cassa pensioni ufficiali giudiziari"
+tipo = "pubblici"
+tabella = "L_16_1986"
+media_quota_b = 520
+da_verificare = ["media_quota_b"]
+periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]

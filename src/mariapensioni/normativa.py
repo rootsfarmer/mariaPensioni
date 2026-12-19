@@ -14,6 +14,7 @@ from importlib import resources
 from pathlib import Path
 
 from .avvisi import Avvisi
+from .pubblici import finestra_anticipata
 
 LIRE_PER_EURO = 1936.27
 
@@ -147,6 +148,13 @@ class Normativa:
             nome: sorted(g["periodi"], key=lambda p: p["dal"]) for nome, g in aliq["gestioni"].items()
         }
         self._gestioni = aliq["gestioni"]
+
+        pub = leggi("pubblici.toml")
+        self._tabelle_pubbliche = {
+            nome: {int(k): float(v) for k, v in t["aliquote"].items()} for nome, t in pub["tabelle"].items()
+        }
+        self._finestre_anticipata = {int(k): int(v) for k, v in pub["finestre_anticipata"]["mesi"].items()}
+        self.aggiornato_pubblici: date = pub["aggiornato"]  # non in "aggiornamenti": compare solo per le casse pubbliche
 
         self.aggiornamenti = {
             "requisiti": req["aggiornato"],
@@ -406,7 +414,8 @@ class Normativa:
         return list(self._gestioni)
 
     def tipo_gestione(self, gestione: str) -> str:
-        """"dipendenti", "autonomi" (artigiani, commercianti) o "parasubordinati" (Gestione Separata)."""
+        """"dipendenti", "autonomi" (artigiani, commercianti) o "parasubordinati" (Gestione Separata)
+        o "pubblici" (CPDEL, CPS, CPI, CPUG)."""
         return self._gestioni[gestione].get("tipo", "dipendenti")
 
     def settimane_media(self, gestione: str, quota: str, avvisi: Avvisi) -> int:
@@ -422,6 +431,14 @@ class Normativa:
                 "da verificare su fonte ufficiale."
             )
         return int(g[chiave])
+
+    def aliquote_pubbliche(self, gestione: str) -> dict[int, float]:
+        """Tabella (anni interi -> percentuale) della cassa pubblica: 965/1965 o 16/1986."""
+        return self._tabelle_pubbliche[self._gestioni[gestione]["tabella"]]
+
+    def finestra_anticipata(self, anno_maturazione: int) -> int:
+        """Mesi di finestra della pensione anticipata delle casse pubbliche, dalla tabella pubblici.toml."""
+        return finestra_anticipata(anno_maturazione, self._finestre_anticipata)
 
     def aliquote_da_verificare(self, gestione: str) -> bool:
         return "aliquote" in self._gestioni[gestione].get("da_verificare", [])

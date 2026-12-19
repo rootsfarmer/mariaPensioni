@@ -27,8 +27,10 @@ from datetime import date, timedelta
 
 from .avvisi import Avvisi
 from .contributivo import AnnoLavoro, anni_di_lavoro
+from .date_utils import formatta_euro
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
+from .pubblici import MESI_MASSIMI, MESI_SOGLIA_1995, importo_retributivo, quote_legge_213, quote_pubbliche
 
 SETTIMANE_MASSIME = 2080  # 40 anni
 SETTIMANE_15_ANNI = 780
@@ -88,6 +90,71 @@ def retribuzione_media(
     return somma / settimane * 52, settimane
 
 
+def _mesi(settimane: float) -> int:
+    """Mesi interi di servizio: settimane x 12 / 52, per difetto. Esempio: 625 settimane -> 144 mesi."""
+    return int(settimane * 12 // 52)
+
+
+def mesi_pubblici(caso: Caso) -> tuple[int, int, int]:
+    """Mesi di servizio al 31/12/1992, al 31/12/1994 e alla fine del periodo retributivo.
+
+    Fine del periodo: 31/12/1995 nel sistema misto, 31/12/2011 per chi aveva 18 anni al 1995.
+    """
+    fine = caso.settimane_al_2011 if caso.sistema == "retributivo" else caso.settimane_al_1995
+    return _mesi(caso.settimane_al_1992), _mesi(caso.settimane_al_1994), _mesi(fine)
+
+
+def _quote_pubbliche(
+    caso: Caso, media_a: float, media_b: float, usate_b: float, anno_d: int, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi
+) -> list[Quota] | None:
+    """Quote A e B di CPDEL, CPS, CPI e CPUG con pubblici.py (tabella 965/1965 o 16/1986).
+
+    Quota A sull'ultima retribuzione annua, quota B sulla media rivalutata. Se la tabella non ha
+    la riga che serve, o i mesi sono incoerenti: nessun importo e un avviso, mai una stima.
+    """
+    m92, m94, m_fine = mesi_pubblici(caso)
+    try:
+        a, b = quote_pubbliche(m92, m94, m_fine, media_a, media_b, normativa.aliquote_pubbliche(caso.gestione))
+    except ValueError as errore:
+        avvisi.aggiungi(f"Quote retributive non calcolate ({caso.gestione}): {errore}")
+        return None
+    if b.aliquota > 0 and media_b <= 0:
+        avvisi.aggiungi("Quote retributive non calcolate: mancano le retribuzioni per la media della quota B.")
+        return None
+    if max(media_a, media_b) > normativa.tetto_pensionabile(anno_d, ipotesi.inflazione_futura, Avvisi()):
+        avvisi.aggiungi("Retribuzione oltre il tetto pensionabile: per le casse pubbliche non è applicato, da verificare.")
+    mesi_a, mesi_b = min(m92, MESI_MASSIMI), min(m_fine, MESI_MASSIMI) - min(m92, MESI_MASSIMI)
+    return [
+        Quota("A", mesi_a * 52 / 12, 52, media_a, a.importo_annuo),
+        Quota("B", mesi_b * 52 / 12, usate_b, media_b, b.importo_annuo),
+    ]
+
+
+def riduzione_legge_213(caso: Caso, quote: list[Quota], requisiti_entro_2023: bool, note: list[str]) -> float:
+    """Riduzione annua di una pensione anticipata delle casse pubbliche (L. 213/2023, art. 1, c. 157-161).
+
+    Si confronta il vecchio importo (quote A e B con 965/1965 o 16/1986) con il nuovo (aliquote
+    dell'allegato II) e vale il minore, salvo requisiti entro il 2023 o 15 anni al 1995. Per i sanitari la
+    riduzione cala di 1/36 al mese di posticipo. Scrive nelle note vecchio, nuovo e riduzione (al mese).
+    """
+    vecchio = quote[0].importo_annuo + quote[1].importo_annuo
+    nuova_a, nuova_b = quote_legge_213(*mesi_pubblici(caso), quote[0].retribuzione_media, quote[1].retribuzione_media)
+    nuovo = nuova_a.importo_annuo + nuova_b.importo_annuo
+    mesi_al_1995 = _mesi(caso.settimane_al_1995)
+    dovuto = importo_retributivo(
+        vecchio, nuovo, True, requisiti_entro_2023, mesi_al_1995, caso.sanitario, caso.mesi_posticipo_sanitario
+    )
+    esenzione = " (non si applica: requisiti entro il 31/12/2023)" if requisiti_entro_2023 else (
+        " (non si applica: almeno 15 anni al 31/12/1995)" if mesi_al_1995 >= MESI_SOGLIA_1995 else ""
+    )
+    sanitario = f" Sanitario: {caso.mesi_posticipo_sanitario} mesi di posticipo." if caso.sanitario else ""
+    note.append(
+        f"L. 213/2023, quote A+B al mese: vecchio importo {formatta_euro(vecchio / 13)}, nuovo importo "
+        f"{formatta_euro(nuovo / 13)}, riduzione {formatta_euro((vecchio - dovuto) / 13)}{esenzione}.{sanitario}"
+    )
+    return vecchio - dovuto
+
+
 def calcola_quote(
     caso: Caso, decorrenza: date, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi
 ) -> list[Quota] | None:
@@ -99,6 +166,12 @@ def calcola_quote(
         return None
     if caso.sistema == "retributivo" and caso.settimane_al_2011 is None:
         avvisi.aggiungi("Quote retributive non calcolate: indicare nel caso settimane_al_2011.")
+        return None
+    pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"
+    if pubblica and (caso.settimane_al_1994 is None or caso.ultima_retribuzione_annua is None):
+        avvisi.aggiungi(
+            "Quote retributive non calcolate: indicare nel caso settimane_al_1994 e ultima_retribuzione_annua."
+        )
         return None
     if not caso.retribuzioni:
         avvisi.aggiungi("Quote retributive non calcolate: mancano le retribuzioni dell'estratto conto.")
@@ -113,9 +186,12 @@ def calcola_quote(
     fine_b = caso.settimane_al_2011 if caso.sistema == "retributivo" else caso.settimane_al_1995
     settimane_b = min(max(0.0, fine_b - caso.settimane_al_1992), SETTIMANE_MASSIME - settimane_a)
 
-    # Quota A: ultime 260 settimane (autonomi 520).
-    settimane_media_a = normativa.settimane_media(caso.gestione, "A", Avvisi())
-    media_a, usate_a = retribuzione_media(anni, settimane_media_a, "A", anno_d, normativa, ipotesi, avvisi)
+    # Quota A: ultime 260 settimane (autonomi 520); casse pubbliche: ultima retribuzione annua.
+    if pubblica:
+        media_a, usate_a = caso.ultima_retribuzione_annua, 52.0
+    else:
+        settimane_media_a = normativa.settimane_media(caso.gestione, "A", Avvisi())
+        media_a, usate_a = retribuzione_media(anni, settimane_media_a, "A", anno_d, normativa, ipotesi, avvisi)
     # Quota B: ultime 520 settimane (autonomi 780), oppure tutto dal 1993 se meno di 15 anni al 1992.
     if caso.settimane_al_1992 < SETTIMANE_15_ANNI:
         dal_1993 = [a for a in anni if a.anno >= 1993]
@@ -123,6 +199,9 @@ def calcola_quote(
     else:
         settimane_media_b = normativa.settimane_media(caso.gestione, "B", avvisi)
         media_b, usate_b = retribuzione_media(anni, settimane_media_b, "B", anno_d, normativa, ipotesi, avvisi)
+
+    if pubblica:
+        return _quote_pubbliche(caso, media_a, media_b, usate_b, anno_d, normativa, ipotesi, avvisi)
 
     # Rendimento: 2% fino al tetto dell'anno di decorrenza, meno sulla parte che lo supera.
     tetto = normativa.tetto_pensionabile(anno_d, ipotesi.inflazione_futura, avvisi)

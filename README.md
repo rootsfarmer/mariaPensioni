@@ -23,6 +23,8 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   Per artigiani e commercianti usa le loro aliquote e le medie dei redditi degli autonomi
   (quota A sugli ultimi 10 anni, quota B sugli ultimi 15); nella Gestione Separata l'aliquota
   si copia dall'estratto, anno per anno.
+- Casse pubbliche CPDEL, CPS, CPI e CPUG (bozza, vedi `esempi/enti_locali.toml`): quote A e B con le tabelle
+  L. 965/1965 e L. 16/1986, riduzione della L. 213/2023 per le anticipate, finestre per anno; molti punti da verificare.
 - Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
