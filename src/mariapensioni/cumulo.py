@@ -48,7 +48,7 @@ def _normalizza_gestione(valore: str) -> str:
         return "ART"
     if "COMMERCIANT" in testo or re.search(r"\bCOM\b", testo):
         return "COM"
-    return testo
+    return testo.split(":")[0].strip()  # senza settimane e anni, se ci sono
 
 
 def _indice_mese(giorno: date) -> int:

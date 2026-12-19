@@ -30,6 +30,7 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
 - Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
   totalizzazione per FPLD e Gestione Separata, senza stimare gli importi; le altre gestioni sono da verificare.
+  Con l'estratto XML i periodi si ricavano da soli; i contributi da dipendente pubblico vengono segnalati.
 - Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
   di 4 mesi per figlio oppure coefficiente di trasformazione di un'età superiore.
 - Segnala quando l'importo è sotto il trattamento minimo, per verificare l'integrazione al
