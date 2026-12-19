@@ -115,3 +115,17 @@ tabella = "L_16_1986"
 media_quota_b = 520
 da_verificare = ["media_quota_b"]
 periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
+
+# Dipendenti civili dello Stato (scuola, ministeri). NON militari e polizia, che hanno regole proprie.
+# - legge_213 = false: riduzioni e finestre lunghe della L. 213/2023 valgono solo per le quattro casse sopra.
+# - quota_a_mensilita = 12: la quota A si divide per 12 (la base non ha la tredicesima), le quote B e C per 13.
+#   Fonte: nota dei prospetti INPS, "per gli statali la seconda e la terza quota sono riportate in 12 mensilita'".
+[gestioni.CTPS]
+nome = "Cassa trattamenti pensionistici dipendenti dello Stato"
+tipo = "pubblici"
+tabella = "DPR_1092_1973"
+legge_213 = false
+quota_a_mensilita = 12
+media_quota_b = 520
+da_verificare = ["media_quota_b"]
+periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]

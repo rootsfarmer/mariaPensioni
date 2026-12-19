@@ -107,14 +107,15 @@ def mesi_pubblici(caso: Caso) -> tuple[int, int, int]:
 def _quote_pubbliche(
     caso: Caso, media_a: float, media_b: float, usate_b: float, anno_d: int, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi
 ) -> list[Quota] | None:
-    """Quote A e B di CPDEL, CPS, CPI e CPUG con pubblici.py (tabella 965/1965 o 16/1986).
+    """Quote A e B di CPDEL, CPS, CPI, CPUG e Stato (CTPS) con pubblici.py.
 
     Quota A sull'ultima retribuzione annua, quota B sulla media rivalutata. Se la tabella non ha
     la riga che serve, o i mesi sono incoerenti: nessun importo e un avviso, mai una stima.
     """
     m92, m94, m_fine = mesi_pubblici(caso)
     try:
-        a, b = quote_pubbliche(m92, m94, m_fine, media_a, media_b, normativa.aliquote_pubbliche(caso.gestione))
+        a, b = quote_pubbliche(m92, m94, m_fine, media_a, media_b, normativa.aliquote_pubbliche(caso.gestione),
+                               normativa.tabella_lineare(caso.gestione))
     except ValueError as errore:
         avvisi.aggiungi(f"Quote retributive non calcolate ({caso.gestione}): {errore}")
         return None
@@ -124,8 +125,11 @@ def _quote_pubbliche(
     if max(media_a, media_b) > normativa.tetto_pensionabile(anno_d, ipotesi.inflazione_futura, Avvisi()):
         avvisi.aggiungi("Retribuzione oltre il tetto pensionabile: per le casse pubbliche non è applicato, da verificare.")
     mesi_a, mesi_b = min(m92, MESI_MASSIMI), min(m_fine, MESI_MASSIMI) - min(m92, MESI_MASSIMI)
+    # Stato: la base della quota A è su 12 mensilità e la quota si paga anche a dicembre come tredicesima,
+    # quindi in un anno vale 13/12. Così il programma, che divide sempre per 13, dà il mese giusto.
+    annuo_a = a.importo_annuo * 13 / normativa.mensilita_quota_a(caso.gestione)
     return [
-        Quota("A", mesi_a * 52 / 12, 52, media_a, a.importo_annuo),
+        Quota("A", mesi_a * 52 / 12, 52, media_a, annuo_a),
         Quota("B", mesi_b * 52 / 12, usate_b, media_b, b.importo_annuo),
     ]
 

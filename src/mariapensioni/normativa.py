@@ -153,6 +153,7 @@ class Normativa:
         self._tabelle_pubbliche = {
             nome: {int(k): float(v) for k, v in t["aliquote"].items()} for nome, t in pub["tabelle"].items()
         }
+        self._tabelle_lineari = {nome for nome, t in pub["tabelle"].items() if t.get("lineare")}
         self._finestre_anticipata = {int(k): int(v) for k, v in pub["finestre_anticipata"]["mesi"].items()}
         self.aggiornato_pubblici: date = pub["aggiornato"]  # non in "aggiornamenti": compare solo per le casse pubbliche
 
@@ -415,7 +416,7 @@ class Normativa:
 
     def tipo_gestione(self, gestione: str) -> str:
         """"dipendenti", "autonomi" (artigiani, commercianti) o "parasubordinati" (Gestione Separata)
-        o "pubblici" (CPDEL, CPS, CPI, CPUG)."""
+        o "pubblici" (CPDEL, CPS, CPI, CPUG, CTPS)."""
         return self._gestioni[gestione].get("tipo", "dipendenti")
 
     def settimane_media(self, gestione: str, quota: str, avvisi: Avvisi) -> int:
@@ -435,6 +436,18 @@ class Normativa:
     def aliquote_pubbliche(self, gestione: str) -> dict[int, float]:
         """Tabella (anni interi -> percentuale) della cassa pubblica: 965/1965 o 16/1986."""
         return self._tabelle_pubbliche[self._gestioni[gestione]["tabella"]]
+
+    def tabella_lineare(self, gestione: str) -> bool:
+        """Vero per lo Stato: tra un anno e l'altro l'aliquota cresce in linea retta."""
+        return self._gestioni[gestione]["tabella"] in self._tabelle_lineari
+
+    def vale_legge_213(self, gestione: str) -> bool:
+        """Riduzioni e finestre lunghe della L. 213/2023: CPDEL, CPS, CPI e CPUG sì, Stato no."""
+        return self.tipo_gestione(gestione) == "pubblici" and self._gestioni[gestione].get("legge_213", True)
+
+    def mensilita_quota_a(self, gestione: str) -> int:
+        """In quante mensilità è espressa la base della quota A: 13, per lo Stato 12 (senza tredicesima)."""
+        return int(self._gestioni[gestione].get("quota_a_mensilita", 13))
 
     def finestra_anticipata(self, anno_maturazione: int) -> int:
         """Mesi di finestra della pensione anticipata delle casse pubbliche, dalla tabella pubblici.toml."""

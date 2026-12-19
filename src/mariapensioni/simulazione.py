@@ -16,14 +16,27 @@ from .verifiche import Verifica, elenca_verifiche, nota_superata_da_vecchiaia
 
 ORDINE_PRESTAZIONI = ("vecchiaia", "anticipata", "anticipata_contributiva", "vecchiaia_contributiva")
 
-# Avvisi sempre presenti per CPDEL, CPS, CPI e CPUG (vedi retributivo.py e pubblici.py).
+# Avvisi sempre presenti per CPDEL, CPS, CPI, CPUG e CTPS (vedi retributivo.py e pubblici.py).
 AVVISI_PUBBLICI = (
     "Casse pubbliche: coefficienti di rivalutazione da verificare per le casse pubbliche (usati quelli del FPLD).",
-    "Casse pubbliche: 2 per cento dopo il 1995 con la L. 213/2023 da verificare.",
-    "Casse pubbliche: aliquote dei mesi ricavate dalla curva delle tabelle per anni interi (scarto di qualche millesimo).",
     "Casse pubbliche: la vecchiaia può decorrere dal giorno dopo il compleanno o la cessazione, non dal primo del mese: "
     "da verificare.",
     "Casse pubbliche: aliquota di computo 33% (art. 1, c. 10, L. 335/1995) da verificare per queste casse.",
+)
+
+# Solo CPDEL, CPS, CPI e CPUG.
+AVVISI_LEGGE_213 = (
+    "Casse pubbliche: 2 per cento dopo il 1995 con la L. 213/2023 da verificare.",
+    "Casse pubbliche: aliquote dei mesi ricavate dalla curva delle tabelle per anni interi (scarto di qualche millesimo).",
+)
+# Solo Stato (CTPS).
+AVVISI_STATO = (
+    "Stato: calcolo per i dipendenti civili (scuola, ministeri); militari e forze di polizia hanno regole proprie.",
+    "Stato: 2 per cento per il 1995 con meno di 15 anni di servizio (art. 2, c. 19, L. 335/1995) da confrontare con un atto INPS.",
+    "Stato: ultima_retribuzione_annua va indicata su 12 mensilità, senza tredicesima e con il 18% già aggiunto "
+    "sulle voci che lo prevedono.",
+    "Stato, personale della scuola: la pensione decorre dal 1 settembre se i requisiti si maturano entro il 31 dicembre "
+    "(art. 59, c. 9, L. 449/1997): le date del resoconto non ne tengono conto.",
 )
 
 AVVERTENZA = (
@@ -66,8 +79,9 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
             "il programma lo calcola da sé per il confronto."
         )
     pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"
-    for testo in AVVISI_PUBBLICI if pubblica else ():
-        avvisi.aggiungi(testo)
+    if pubblica:
+        for testo in AVVISI_PUBBLICI + (AVVISI_LEGGE_213 if normativa.vale_legge_213(caso.gestione) else AVVISI_STATO):
+            avvisi.aggiungi(testo)
     if normativa.aliquote_da_verificare(caso.gestione):
         avvisi.aggiungi(
             "Commercianti: per il montante si usa l'aliquota IVS (24% dal 2018), senza l'aliquota "
@@ -122,7 +136,7 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         verifiche=verifiche,
         avvisi=avvisi.come_lista(),
         aggiornamenti_tabelle=normativa.aggiornamenti
-        | ({"casse pubbliche (tabelle 965/1965 e 16/1986, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
+        | ({"casse pubbliche (tabelle 965/1965, 16/1986 e 1092/1973, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
         esiti_computo=esiti_computo,
         esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione) if caso.periodi else [],

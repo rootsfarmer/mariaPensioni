@@ -23,6 +23,8 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   Per artigiani e commercianti usa le loro aliquote e le medie dei redditi degli autonomi
   (quota A sugli ultimi 10 anni, quota B sugli ultimi 15); nella Gestione Separata l'aliquota
   si copia dall'estratto, anno per anno.
+- Dipendenti civili dello Stato (CTPS, scuola e ministeri; bozza, vedi `esempi/stato.toml`): quote A e B con il
+  DPR 1092/1973, ancora da confrontare con un atto INPS di un dipendente civile. Militari e polizia non sono compresi.
 - Casse pubbliche CPDEL, CPS, CPI e CPUG (bozza, vedi `esempi/enti_locali.toml`): quote A e B con le tabelle
   L. 965/1965 e L. 16/1986, riduzione della L. 213/2023 per le anticipate, finestre per anno; molti punti da verificare.
 - Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le

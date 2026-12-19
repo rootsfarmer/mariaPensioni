@@ -111,6 +111,53 @@ fonte = "L. 24/1/1986 n. 16, Tabella A, GU n. 30 del 6/2/1986, p. 7 (letta ingra
 39 = 91.773
 40 = 94.4
 
+[tabelle.DPR_1092_1973]
+nome = "DPR 1092/1973, art. 44: dipendenti civili dello Stato (CTPS)"
+fonte = "DPR 29/12/1973 n. 1092, art. 44 (Normattiva): 35% a 15 anni, +1,80 l'anno, massimo 80%; sotto i 15 anni 35/15 per anno, come in un atto INPS della Cassa Stato"
+lineare = true   # ogni anno vale sempre uguale: i mesi si contano in linea retta
+[tabelle.DPR_1092_1973.aliquote]
+0 = 0.0
+1 = 2.333333
+2 = 4.666667
+3 = 7.0
+4 = 9.333333
+5 = 11.666667
+6 = 14.0
+7 = 16.333333
+8 = 18.666667
+9 = 21.0
+10 = 23.333333
+11 = 25.666667
+12 = 28.0
+13 = 30.333333
+14 = 32.666667
+15 = 35.0
+16 = 36.8
+17 = 38.6
+18 = 40.4
+19 = 42.2
+20 = 44.0
+21 = 45.8
+22 = 47.6
+23 = 49.4
+24 = 51.2
+25 = 53.0
+26 = 54.8
+27 = 56.6
+28 = 58.4
+29 = 60.2
+30 = 62.0
+31 = 63.8
+32 = 65.6
+33 = 67.4
+34 = 69.2
+35 = 71.0
+36 = 72.8
+37 = 74.6
+38 = 76.4
+39 = 78.2
+40 = 80.0
+
 [finestre_anticipata]
 # Mesi di finestra, per anno di maturazione dei requisiti (2024 vale anche per gli anni prima).
 fonte = "art. 1, cc. 162-163, L. 213/2023: GU n. 303 del 30/12/2023; i mesi per il 2027 e dal 2028 sono anche nella circ. INPS 28/2026 (letti da Grok)."

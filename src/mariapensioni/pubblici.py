@@ -1,5 +1,5 @@
 """
-Bozza: calcolo retributivo per le casse pubbliche CPDEL, CPS, CPI e CPUG (senza Stato/CTPS).
+Calcolo retributivo per le casse pubbliche CPDEL, CPS, CPI, CPUG e per i dipendenti civili dello Stato (CTPS).
 
 Funzioni pure: non leggono file, non usano librerie esterne. Dati d'esempio solo inventati.
 Le tabelle arrivano come dizionario {anni interi: percentuale}, ad esempio
@@ -18,6 +18,8 @@ FONTI (legge, articolo, comma)
     (i mesi sono nella tabella dati/pubblici.toml, non nel codice).
 - L. 965/1965 (26/7/1965), Allegato A: tabella delle aliquote CPDEL, CPS, CPI (GU n. 204 del 16/8/1965).
 - L. 16/1986 (24/1/1986), Tabella A: tabella delle aliquote CPUG (GU n. 30 del 6/2/1986).
+- DPR 1092/1973, art. 44: Stato, 35% a 15 anni, +1,80 l'anno, massimo 80%; sotto i 15 anni 35/15 per anno
+  (12 anni = 28,00 e 16 anni = 36,80 in un atto INPS della Cassa Stato). Non c'entra con la L. 213/2023.
 - D.Lgs. 503/1992, artt. 7 e 13: quota A (anzianita' al 31/12/1992) e quota B (dal 1/1/1993).
 - L. 724/1994, art. 17 c. 1: 2% annuo dal 1/1/1995.
 - L. 335/1995, art. 2 c. 19: il 2% annuo non puo' dare piu' delle vecchie aliquote, cioe' della tabella
@@ -54,12 +56,13 @@ class QuotaPubblica:
     importo_annuo: float
 
 
-def aliquota_tabella(mesi, tabella):
+def aliquota_tabella(mesi, tabella, lineare=False):
     """Aliquota in percentuale per un servizio di "mesi" mesi, letta dalla tabella.
 
     - 0 mesi -> 0.
     - Con anni interi la riga della tabella; con mesi in piu' si segue la curva della
       tabella (una linea retta darebbe un po' troppo, perche' le aliquote crescono sempre di piu').
+    - lineare=True (Stato): linea retta, perche' ogni anno vale sempre uguale (2,333 o 1,80).
     - Oltre l'ultima riga resta il valore dell'ultima riga.
     - Mesi negativi -> ValueError.
     Esempio, 14 anni e 8 mesi: retta 37,091; curva 37,086, come nel prospetto INPS.
@@ -86,7 +89,7 @@ def aliquota_tabella(mesi, tabella):
     parte = mesi_in_piu / 12
     aumento = aliquota_successiva - aliquota_anno
     # Di quanto l'aumento di quest'anno supera quello dell'anno prima: e' la curva della tabella.
-    curva = aumento - (aliquota_anno - tabella[anni - 1]) if anni - 1 in tabella else 0.0
+    curva = aumento - (aliquota_anno - tabella[anni - 1]) if anni - 1 in tabella and not lineare else 0.0
     return aliquota_anno + aumento * parte - curva / 2 * parte * (1 - parte)
 
 
@@ -141,8 +144,8 @@ def _costruisci_quote(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo,
     return quota_a, quota_b
 
 
-def quote_pubbliche(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b, tabella):
-    """Quota A e quota B con la tabella 965/1965 (CPDEL, CPS, CPI) o 16/1986 (CPUG).
+def quote_pubbliche(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b, tabella, lineare=False):
+    """Quota A e quota B con la tabella 965/1965 (CPDEL, CPS, CPI), 16/1986 (CPUG) o 1092/1973 (Stato, lineare).
 
     I mesi sono servizio cumulato al 31/12/1992, al 31/12/1994 e alla fine del periodo
     retributivo (31/12/1995 nel sistema misto, 31/12/2011 per chi aveva 18 anni al 1995).
@@ -155,7 +158,7 @@ def quote_pubbliche(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, m
     Restituisce (quota_a, quota_b). Mesi negativi o non crescenti -> ValueError.
     """
     return _costruisci_quote(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b,
-                             lambda mesi: aliquota_tabella(mesi, tabella), con_tetto=True)
+                             lambda mesi: aliquota_tabella(mesi, tabella, lineare), con_tetto=True)
 
 
 def quote_legge_213(mesi_al_1992, mesi_al_1994, mesi_fine_retributivo, base_a, media_b):

@@ -406,7 +406,8 @@ def verifica_prestazione(
         ]
         return esito
 
-    pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"  # CPDEL, CPS, CPI, CPUG
+    pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"  # CPDEL, CPS, CPI, CPUG, CTPS
+    legge_213 = normativa.vale_legge_213(caso.gestione)  # come sopra, ma non lo Stato (CTPS)
 
     # --- 1. Data di maturazione ---------------------------------------------------------
     data_mat, periodo = maturazione(caso, prestazione)
@@ -432,7 +433,7 @@ def verifica_prestazione(
     # --- 2. Decorrenza ------------------------------------------------------------------
     # Casse pubbliche, anticipata ordinaria: i mesi di finestra dipendono dall'anno di maturazione
     # e si leggono nella tabella dati/pubblici.toml (L. 213/2023, art. 1, c. 162-163).
-    if pubblica and prestazione.codice == "anticipata":
+    if legge_213 and prestazione.codice == "anticipata":
         prestazione = replace(prestazione, finestra_mesi=normativa.finestra_anticipata(data_mat.year))
         esito.note.append(f"Finestra di {prestazione.finestra_mesi} mesi per la maturazione nel {data_mat.year}.")
     data_dec = decorrenza(prestazione, data_mat)
@@ -453,7 +454,7 @@ def verifica_prestazione(
     else:
         importo_retributivo, calcolo, quote = importo_misto(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
         # Casse pubbliche, pensione anticipata: confronto con le aliquote della L. 213/2023 e riduzione.
-        if pubblica and quote is not None and prestazione.codice == "anticipata":
+        if legge_213 and quote is not None and prestazione.codice == "anticipata":
             riduzione = riduzione_legge_213(caso, quote, data_mat <= date(2023, 12, 31), esito.note)
             importo_retributivo -= riduzione / 13
 
