@@ -198,6 +198,28 @@ def test_cumulo_vecchiaia_sotto_i_240_mesi_distinti():
     assert (e.diritto, e.mesi_utili, e.mesi_sovrapposti) == (False, 228, 12)
 
 
+def test_riepiloghi_incoerenti_o_non_riconosciuti_richiedono_verifica():
+    periodi = [p("FPLD", "2000-01-01", "2019-12-31"), p("GS", "2020-01-01", "2024-12-31")]
+    for voce in (
+        "GS: 12 settimane (2024-2020)", "GS: 12 settimane (0000-2020)",
+        "GS: 0 settimane", "GS: 999 settimane (2020-2020)",
+        "annotazione privata di prova: 12 settimane",
+    ):
+        esito = risultato("cumulo_vecchiaia", periodi, altre=(voce,))
+        assert (esito.diritto, esito.stato) == (None, "da_verificare")
+        assert "ANNOTAZIONE PRIVATA" not in " ".join(esito.note).upper()
+    valido = risultato("cumulo_vecchiaia", periodi, altre=("GS: 52 settimane (2020-2020)",))
+    assert valido.diritto is True
+
+
+def test_note_ambigue_non_confermano_la_gestione():
+    periodi = [p("FPLD", "2000-01-01", "2019-12-31"), p("GS", "2020-01-01", "2024-12-31")]
+    for nota in ("esclusa", "722 settimane - da verificare", "0 mesi (2013-2026) / ex CPDEL"):
+        esito = risultato("cumulo_vecchiaia", periodi, altre=(f"Gestione Separata: {nota}",))
+        assert (esito.diritto, esito.stato) == (None, "da_verificare")
+        assert nota.upper() not in " ".join(esito.note).upper()
+
+
 def test_una_sola_gestione_e_altre_gestioni_mancanti_si_fermano():
     uno = risultato("cumulo_vecchiaia", [p("FPLD", "2000-01-01", "2019-12-31")], altre=())
     assert (uno.diritto, uno.stato) == (None, "da_verificare")

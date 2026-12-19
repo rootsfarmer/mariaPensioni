@@ -1,5 +1,7 @@
 # mariaPensioni
 
+![mariaPensioni](docs/copertina.svg)
+
 Programma libero e gratuito per la **verifica del diritto a pensione** e la **simulazione dell'importo**
 (gestioni INPS), per Windows e Linux. Pensato per patronati, CAF, consulenti e cittadini.
 

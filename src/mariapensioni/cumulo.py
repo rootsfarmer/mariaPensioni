@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
+from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, PeriodoAssicurativo
 from .normativa import Durata, Normativa
 
@@ -39,16 +40,43 @@ class EsitoCumulo:
 
 def _normalizza_gestione(valore: str) -> str:
     """Riconosce i nomi usati nei casi e negli estratti conto INPS."""
-    testo = str(valore).strip().upper()
-    if testo == "GS" or "GESTIONE SEPARATA" in testo or re.search(r"\bGS\b", testo):
-        return "GS"
-    if "FPLD" in testo or "LAVORO DIPENDENTE" in testo:
-        return "FPLD"
-    if "ARTIGIAN" in testo or re.search(r"\bART\b", testo):
-        return "ART"
-    if "COMMERCIANT" in testo or re.search(r"\bCOM\b", testo):
-        return "COM"
-    return testo.split(":")[0].strip()  # senza settimane e anni, se ci sono
+    # L'estratto aggiunge dopo i due punti il numero di settimane o una nota.
+    # Un codice citato altrove nella descrizione non identifica la gestione.
+    etichetta, separatore, nota = str(valore).partition(":")
+    nome = " ".join(etichetta.upper().split())
+    alias = {
+        "GESTIONE SEPARATA": "GS",
+        "GESTIONE SEPARATA (GS)": "GS",
+        "LAVORO DIPENDENTE (FPLD)": "FPLD",
+        "LAVORO DIPENDENTE": "FPLD",
+        "FONDO PENSIONI LAVORATORI DIPENDENTI": "FPLD",
+        "FONDO PENSIONI LAVORATORI DIPENDENTI (FPLD)": "FPLD",
+        "ARTIGIANI (ART)": "ART",
+        "COMMERCIANTI (COM)": "COM",
+        "GESTIONE ARTIGIANI": "ART",
+        "ARTIGIANI": "ART",
+        "GESTIONE COMMERCIANTI": "COM",
+        "COMMERCIANTI": "COM",
+    }
+    codice = alias.get(nome, nome)
+    if codice not in GESTIONI_SUPPORTATE | {"ART", "COM"}:
+        return "GESTIONE NON RICONOSCIUTA" if nome else "GESTIONE NON INDICATA"
+    if separatore:
+        # Riconosci solo i riepiloghi dell'importatore e la forma breve dei casi manuali.
+        # Una nota libera può smentire l'etichetta. Non riportarla nell'esito.
+        nota = " ".join(nota.lower().split())
+        mesi_assenti = codice == "GS" and nota == "mesi accreditati non indicati nell'estratto"
+        if mesi_assenti:
+            return codice
+        campi = re.fullmatch(r"([0-9]{1,6}) settimane(?: \(([0-9]{4})-([0-9]{4})\))?", nota)
+        if not campi or not int(campi[1]):
+            return "ETICHETTA AMBIGUA"
+        if campi[2]:
+            primo, ultimo = int(campi[2]), int(campi[3])
+            # Stesso limite usato da _settimane_per_anno nell'estratto, estremi inclusi.
+            if not 1 <= primo <= ultimo or int(campi[1]) > (ultimo - primo + 1) * SETTIMANE_ANNO:
+                return "RIEPILOGO INCOERENTE"
+    return codice
 
 
 def _indice_mese(giorno: date) -> int:
@@ -190,6 +218,12 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date) -> list[Esito
 
     if gestioni_presenti - GESTIONI_SUPPORTATE or gestioni_sconosciute:
         fuori = sorted((gestioni_presenti - GESTIONI_SUPPORTATE) | gestioni_sconosciute)
+        if set(fuori) - {"ART", "COM"}:
+            return _esiti_da_verificare(
+                regole, periodi,
+                "Controllare le gestioni indicate, il numero di settimane e gli anni del riepilogo.",
+                caso.sesso,
+            )
         return _esiti_da_verificare(
             regole, periodi,
             "Gestione non ancora calcolata dal programma (" + ", ".join(fuori) + "): verificare le regole proprie.",
