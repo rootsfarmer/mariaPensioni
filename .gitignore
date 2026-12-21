@@ -20,5 +20,5 @@ casi_privati/
 .mcp.json
 
 # Casella dei messaggi tra le IA: resta solo sul PC (il repository e' pubblico)
-scambio_ia/messaggi/
-scambio_ia/letti/
+scambio_ia/*
+!scambio_ia/ISTRUZIONI.md

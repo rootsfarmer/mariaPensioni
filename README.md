@@ -66,7 +66,7 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 source .venv/bin/activate       # Linux
 pip install -e .
-pip install -e ".[pdf]"         # facoltativo: per leggere l'ECOCERT in PDF
+pip install -e ".[pdf]"         # per leggere l'ECOCERT e creare il prospetto PDF
 ```
 
 ## Uso
@@ -115,6 +115,23 @@ La tredicesima può alzare la stima. Con il dato INPS correggere l'imponibile an
 Nel JSON completo consultare `esiti_cumulo`, nella sintesi `esiti_cumulo_totalizzazione`.
 Gli esiti di cumulo con diritto e decorrenza contengono `importo` oppure `motivo_senza_importo`.
 
+### Prospetto PDF su Windows e Linux
+
+Installare l'opzione `pdf` indicata sopra. Su Windows si può scegliere **P** in
+`avvia_mariapensioni.bat` per salvare un PDF anonimo. Per provare il cumulo scegliere poi **E**.
+Su entrambi i sistemi, da terminale, con una cartella di destinazione già esistente:
+
+```sh
+mariapensioni calcola esempi/cumulo.toml --data-elaborazione 2026-04-01 --anonimo --pdf "../prospetto.pdf" --sintesi
+```
+
+Il PDF mostra le alternative in ordine di decorrenza e il dettaglio della prima
+decorrenza disponibile. Le quote si arrotondano solo per la lettura. Il totale usa
+i valori completi. Le pagine aumentano per carriere lunghe o con molti avvisi.
+Il programma conserva il formato di risposta scelto anche con `--pdf`. Non sovrascrive
+file esistenti. Usare un nome neutro e salvare fuori dal progetto. Anche il prospetto
+anonimo contiene retribuzioni e contributi, da custodire con cura.
+
 ### Uso da parte di un'IA
 
 - `--sintesi`: JSON compatto con solo l'essenziale (circa 9 volte più corto del JSON completo),
@@ -124,9 +141,22 @@ Gli esiti di cumulo con diritto e decorrenza contengono `importo` oppure `motivo
   **anonimo in modo predefinito**. Installazione e avvio:
 
 ```
-pip install -e ".[mcp]"
+pip install -e ".[mcp,pdf]"
 claude mcp add mariapensioni -- mariapensioni-mcp   # esempio per Claude Code
 ```
+
+Per generare il PDF direttamente, avviare o riavviare il server MCP e passare allo
+strumento `calcola_pensione` anche il parametro facoltativo `pdf`. Esempio di argomenti:
+
+```json
+{"percorso":"esempi/cumulo.toml","data_elaborazione":"2026-04-01","formato":"sintesi","anonimo":true,"pdf":"../prospetto-ia.pdf"}
+```
+
+I percorsi sono locali al server. Se la cartella di avvio è incerta, usare percorsi
+assoluti. La risposta JSON include il campo `pdf` con il percorso salvato. Anche le IA
+locali senza MCP possono chiamare il comando precedente e leggere il JSON su stdout.
+Nel JSON completo il campo `esiti_cumulo[].importo.dettaglio_contributivo` contiene le
+righe annuali già calcolate per le due gestioni. La sintesi omette questo dettaglio.
 
 Il caso si descrive in un file di testo: vedi i modelli commentati nella cartella [esempi](esempi).
 In alternativa si parte dall'estratto conto contributivo in XML scaricato dal sito INPS:

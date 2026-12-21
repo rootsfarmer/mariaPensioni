@@ -28,6 +28,7 @@ echo   mariaPensioni - dedicato a Maria Linciano
 echo.
 echo   Trascinare qui dentro l'estratto conto INPS in XML e premere Invio.
 echo   Scrivere E e premere Invio per vedere un caso di esempio.
+echo   Scrivere P e premere Invio per creare un prospetto PDF anonimo.
 echo   Premere solo Invio per uscire.
 echo ========================================================================
 set "FILE="
@@ -35,7 +36,22 @@ set /p "FILE=File: "
 if not defined FILE exit /b 0
 REM Windows aggiunge le virgolette ai percorsi con spazi: si tolgono.
 set "FILE=%FILE:"=%"
+if /i "%FILE%"=="P" goto prospetto
 if /i "%FILE%"=="E" set "FILE=%~dp0esempi\sistema_misto.toml"
 echo.
 "%PROGRAMMA%" calcola "%FILE%"
+goto chiedi
+
+:prospetto
+set "FILE="
+set /p "FILE=Trascinare un XML o TOML, oppure E per l'esempio in cumulo: "
+if not defined FILE goto chiedi
+set "FILE=%FILE:"=%"
+if /i "%FILE%"=="E" set "FILE=%~dp0esempi\cumulo.toml"
+set "DEST="
+set /p "DEST=Percorso completo del nuovo PDF, fuori dal progetto (Invio annulla): "
+if not defined DEST goto chiedi
+set "DEST=%DEST:"=%"
+"%PROGRAMMA%" calcola "%FILE%" --anonimo --pdf "%DEST%"
+if not errorlevel 1 echo Prospetto salvato in "%DEST%"
 goto chiedi
