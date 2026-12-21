@@ -30,7 +30,10 @@ def test_pdf_cli(caso, tmp_path, capsys):
     assert main(args) == 0
     assert dati == json.loads(capsys.readouterr().out)
     pagine = leggi(pdf)
-    assert all("PROSPETTO ANONIMO" in p for p in pagine)
+    assert all("Prospetto anonimo" in p for p in pagine)
+    assert "Opzioni di pensionamento" in pagine[0]
+    assert "PRIMA DECORRENZA" not in pagine[0]
+    assert sum(p.count("Verifiche prima della domanda") for p in pagine) == 1
     c = leggi_caso(caso)
     testo = " ".join(pagine)
     assert c.nome not in testo
@@ -39,12 +42,27 @@ def test_pdf_cli(caso, tmp_path, capsys):
     if caso.stem == "cumulo":
         assert len(pagine) == 3
         assert "684,23" in pagine[0] and "01/05/2026" in pagine[0]
-        assert "Maturazione   03/2026" in pagine[0]
+        assert "Maturazione" in pagine[0] and "03/2026" in pagine[0]
+        assert "8.894,99" in pagine[0] and "Opzioni senza decorrenza" in pagine[0]
+        assert pagine[0].index("Lordo mensile") < pagine[0].index("684,23") < pagine[0].index("547,95")
         assert "96.059,13" in testo and "61.151,80" in testo
-        assert "solo il diritto" in testo
+        assert "solo il diritto" in pagine[0]
         assert len(dati["esiti_cumulo"][0]["importo"]["dettaglio_contributivo"]) == 2
     if caso.stem == "misto_con_computo":
         assert "irrevocabile" in testo and "Computo GS" in testo
+
+
+def test_tutte_le_opzioni_precedono_le_verifiche(tmp_path):
+    from dataclasses import replace
+
+    r = simula(leggi_caso(ESEMPI / "sistema_misto.toml"), Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    e = next(e for e in r.esiti if e.decorrenza and e.importo_opzione is not None)
+    r.esiti = [replace(e, nome=f"Alternativa {n}", decorrenza=date(2030, n, 1)) for n in range(7, 0, -1)]
+    testo = " ".join(leggi(salva_pdf(r, tmp_path / "confronto.pdf")))
+    confronto = testo.split("Verifiche prima della domanda")[0]
+    assert confronto.count("Opzione contributiva") == 7
+    assert confronto.count("Lordo annuo") == 2
+    assert confronto.index("01/01/2030") < confronto.index("01/07/2030")
 
 
 def test_errori_cli(tmp_path, capsys):
@@ -64,7 +82,7 @@ def test_importo_assente_non_diventa_zero(tmp_path):
     r = simula(c, Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
     pagine = leggi(salva_pdf(r, tmp_path / "incompleto.pdf"))
     assert "Non calcolato" in pagine[0] and "684,23" not in pagine[0]
-    assert "GS 2025" in pagine[1]
+    assert "GS 2025" in pagine[0]
     r.esiti = []
     r.esiti_cumulo = []
     assert "Da verificare" in leggi(salva_pdf(r, tmp_path / "senza-date.pdf"))[0]

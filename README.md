@@ -125,8 +125,10 @@ Su entrambi i sistemi, da terminale, con una cartella di destinazione già esist
 mariapensioni calcola esempi/cumulo.toml --data-elaborazione 2026-04-01 --anonimo --pdf "../prospetto.pdf" --sintesi
 ```
 
-Il PDF mostra le alternative in ordine di decorrenza e il dettaglio della prima
-decorrenza disponibile. Le quote si arrotondano solo per la lettura. Il totale usa
+Il PDF si apre con tutte le opzioni in ordine di decorrenza, con maturazione, lordo
+mensile e lordo annuo. Le opzioni senza data sono elencate a parte. Seguono le
+verifiche e il dettaglio della prima decorrenza disponibile.
+Le quote si arrotondano solo per la lettura. Il totale usa
 i valori completi. Le pagine aumentano per carriere lunghe o con molti avvisi.
 Il programma conserva il formato di risposta scelto anche con `--pdf`. Non sovrascrive
 file esistenti. Usare un nome neutro e salvare fuori dal progetto. Anche il prospetto
