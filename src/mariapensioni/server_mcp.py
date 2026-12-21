@@ -36,6 +36,7 @@ def calcola_pensione(
     data_elaborazione: str | None = None,
     inflazione: float = 1.5,
     tasso_futuro: float = 3.0,
+    pdf: str | None = None,
 ) -> str:
     """Verifica il diritto alle pensioni INPS e stima l'importo (mariaPensioni).
 
@@ -45,6 +46,8 @@ def calcola_pensione(
              "json" (completo, anche il montante anno per anno: molto lungo).
     data_elaborazione: AAAA-MM-GG, predefinita oggi.
     inflazione, tasso_futuro: ipotesi in percentuale (1,5 e 3,0 predefinite).
+    pdf: percorso locale di un nuovo file .pdf. Restituisce anche il percorso salvato.
+         Il PDF segue la stessa scelta di anonimato del risultato. Non sovrascrive.
     Le simulazioni sono indicative: requisiti e importi definitivi li stabilisce l'INPS.
     """
     try:
@@ -57,11 +60,20 @@ def calcola_pensione(
         return f"Errore: {errore}"
     if anonimo:
         risultato = anonimizza(risultato)
-    if formato == "testo":
-        return resoconto_testo(risultato)
-    if formato == "json":
-        return resoconto_json(risultato)
-    return sintesi_json(risultato)
+    testo = formato == "testo"
+    risposta = (resoconto_testo(risultato) if testo else
+                resoconto_json(risultato) if formato == "json" else sintesi_json(risultato))
+    if pdf is None:
+        return risposta
+    import json
+    from .prospetto import salva_pdf
+    try:
+        percorso_pdf = str(salva_pdf(risultato, pdf))
+    except (OSError, ValueError, ImportError) as errore:
+        return f"Errore PDF: {errore}"
+    if testo:
+        return risposta + "\nPDF: " + percorso_pdf
+    return json.dumps({**json.loads(risposta), "pdf": percorso_pdf}, ensure_ascii=False)
 
 
 def main() -> None:

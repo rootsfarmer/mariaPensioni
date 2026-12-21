@@ -6,7 +6,7 @@ from datetime import date
 from math import isfinite
 
 from .avvisi import Avvisi, elenca_anni
-from .contributivo import calcola_contributivo
+from .contributivo import CalcoloContributivo, calcola_contributivo
 from .diritto import importo_misto
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import AnnoRetributivo, Caso, INIZIO_CONTRIBUTIVO, Ipotesi
@@ -22,6 +22,8 @@ class ImportoCumulo:
     lordo_annuo: float
     lordo_mensile_13: float
     avvisi: tuple[str, ...]
+    # Conserva i conteggi già eseguiti per il dettaglio annuale del PDF e del JSON.
+    dettaglio_contributivo: tuple[CalcoloContributivo, ...] = ()
 
 
 def _positivo(x):
@@ -94,14 +96,17 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
         avvisi.aggiungi("La stima in cumulo usa solo i contributi già presenti. Esclusi i versamenti futuri.")
     if f.contributivo_puro:
-        fpld = calcola_contributivo(f, decorrenza, normativa, ipotesi, avvisi).importo_annuo
+        contributiva = calcola_contributivo(f, decorrenza, normativa, ipotesi, avvisi)
+        fpld = contributiva.importo_annuo
     else:
         _, contributiva, quote = importo_misto(f, decorrenza, normativa, ipotesi, avvisi)
         if not quote or any(q.settimane and not q.settimane_media for q in quote):
             raise ValueError("Retribuzioni FPLD insufficienti per le quote A e B.")
         fpld = sum(q.importo_annuo for q in quote) + contributiva.importo_annuo
-    gs = calcola_contributivo(g, decorrenza, normativa, ipotesi, avvisi).importo_annuo
+    separata = calcola_contributivo(g, decorrenza, normativa, ipotesi, avvisi)
+    gs = separata.importo_annuo
     totale = fpld + gs
     if not isfinite(totale) or min(fpld, gs) <= 0:
         raise ValueError("Verificare gli imponibili e le aliquote delle due gestioni.")
-    return ImportoCumulo(fpld, f.sistema, gs, g.sistema, totale, totale / 13, tuple(avvisi))
+    return ImportoCumulo(fpld, f.sistema, gs, g.sistema, totale, totale / 13, tuple(avvisi),
+                         (contributiva, separata))

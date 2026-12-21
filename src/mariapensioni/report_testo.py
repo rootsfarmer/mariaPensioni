@@ -92,7 +92,8 @@ def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
     a("CUMULO E TOTALIZZAZIONE" if any(e.importo for e in r.esiti_cumulo)
       else "CUMULO E TOTALIZZAZIONE (solo diritto, senza importi)")
     for e in r.esiti_cumulo:
-        a(f"  {e.nome} — {e.stato.replace('all_ente', "all'ente").replace('_', ' ').upper()}")
+        stato = e.stato.replace("all_ente", "all'ente").replace("_", " ").upper()
+        a(f"  {e.nome} — {stato}")
         if e.codice == "ricongiunzione":
             a("    Per conoscere l'onere, chiedere il costo all'ente competente.")
             a("")

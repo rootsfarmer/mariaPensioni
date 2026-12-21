@@ -46,6 +46,7 @@ def _crea_parser() -> argparse.ArgumentParser:
     calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML o XML")
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
     calcola.add_argument("--json", action="store_true", help="risultato in formato JSON")
+    calcola.add_argument("--pdf", metavar="FILE", help="salva anche il prospetto in un nuovo file .pdf")
     calcola.add_argument("--dettaglio", action="store_true", help="mostra il montante anno per anno")
     calcola.add_argument(
         "--sintesi", action="store_true",
@@ -124,6 +125,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if args.anonimo:
             risultato = anonimizza(risultato)
+        if args.pdf is not None:
+            from .prospetto import salva_pdf
+            try:
+                salva_pdf(risultato, args.pdf)
+            except (OSError, ValueError, ImportError) as errore:
+                print(f"Errore PDF: {errore}", file=sys.stderr)
+                return 2
         if args.sintesi:
             print(sintesi_json(risultato))
         elif args.json:
