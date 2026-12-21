@@ -20,6 +20,7 @@ _CAMPI_CASO = {
     "aliquota_futura", "settimane_gestione_separata", "computo_gs",
     # Cumulo, totalizzazione e ricongiunzione (versione 0.5)
     "pensione_diretta", "ricongiunzione_accettata", "data_domanda_ricongiunzione", "anni_incompleti_cumulo",
+    "anni_disoccupazione_fpld", "anni_incompleti_gs",
 }
 
 _CAMPI_PERIODO = {"gestione", "dal", "al", "tipo"}
@@ -48,23 +49,27 @@ def caso_da_dizionario(dati: dict) -> Caso:
     if sconosciuti:
         raise ValueError(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}")
     retribuzioni = []
-    if "anni_incompleti_cumulo" in assistito:
-        anni = assistito["anni_incompleti_cumulo"]
+    for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs"):
+        if campo not in assistito:
+            continue
+        anni = assistito[campo]
         if not isinstance(anni, list) or any(type(a) is not int or not 1 <= a <= 9999 for a in anni):
-            raise ValueError("anni_incompleti_cumulo deve contenere solo anni.")
-        assistito["anni_incompleti_cumulo"] = anni.copy()
+            raise ValueError(f"{campo} deve contenere solo anni.")
+        assistito[campo] = anni.copy()
     for r in dati.get("retribuzioni", []):
         anno = int(r["anno"])
+        gestione = r.get("gestione") or assistito.get("gestione")
+        campo = "anni_incompleti_gs" if gestione in ("GS", "Gestione Separata") else "anni_incompleti_cumulo"
         try:
             imponibile = float(r["imponibile"])
             settimane = float(r.get("settimane", 52))
         except (KeyError, ValueError, TypeError) as errore:
             if not dati.get("periodi"):
                 raise ValueError(f"Retribuzione o settimane mancanti o non valide per il {anno}.") from errore
-            assistito.setdefault("anni_incompleti_cumulo", []).append(anno)
+            assistito.setdefault(campo, []).append(anno)
             continue
         if dati.get("periodi") and "settimane" not in r:
-            assistito.setdefault("anni_incompleti_cumulo", []).append(anno)
+            assistito.setdefault(campo, []).append(anno)
         retribuzioni.append(AnnoRetributivo(anno=anno, imponibile=imponibile, settimane=settimane,
                                             aliquota=r.get("aliquota"), gestione=r.get("gestione")))
     contributi = [

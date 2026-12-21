@@ -127,6 +127,8 @@ class Caso:
     # Periodi mensili per il diritto in cumulo/totalizzazione (versione 0.5).
     periodi: list[PeriodoAssicurativo] = field(default_factory=list)
     anni_incompleti_cumulo: list[int] = field(default_factory=list)
+    anni_disoccupazione_fpld: list[int] = field(default_factory=list)
+    anni_incompleti_gs: list[int] = field(default_factory=list)
     pensione_diretta: bool = False  # comprende l'AOI ai fini delle verifiche di cumulo
     ricongiunzione_accettata: bool = False
     data_domanda_ricongiunzione: date | None = None

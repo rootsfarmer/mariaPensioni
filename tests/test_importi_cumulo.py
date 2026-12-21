@@ -121,38 +121,70 @@ def test_diritto_conservato_senza_importi_parziali(errore):
     assert "motivo_senza_importo" in sintesi(r)["esiti_cumulo_totalizzazione"][0]
 
 
-@pytest.mark.parametrize("tasso,ok", [("25,00%", True), ("", False), ("-", False)])
-def test_xml_toml(estratto, tmp_path, tasso, ok):
-    # 19 anni FPLD e uno in GS. Il reddito italiano vale 10.000 euro.
-    file = estratto("".join(fpld(y) for y in range(2006, 2025)),
-                    f"<RigaMontanteParasubordinati><Anno>2025</Anno><Mesi>12</Mesi>"
-                    f"<RedditoImponibile>10.000,00</RedditoImponibile><AliquotaComputo>{tasso}</AliquotaComputo>"
-                    "</RigaMontanteParasubordinati>")
+def gs(anno, montante, mesi=None, reddito=None, contributi=None):
+    campi = {"Anno": anno, "Mesi": mesi, "RedditoImponibile": reddito, "Contributi": contributi,
+             "MontanteContributivo": montante}
+    testo = "".join(f"<{k}>{v}</{k}>" for k, v in campi.items() if v is not None)
+    return f"<RigaMontanteParasubordinati>{testo}</RigaMontanteParasubordinati>"
+
+
+def test_xml_toml(estratto, tmp_path):
+    # 2006: 1970 / 10000 = 19,7% di computo. Il dettaglio versato al 18,2%
+    # ha anche un imponibile diverso e non deve concorrere alla misura.
+    dettaglio = ("<RigaParasubordinati><AnnoSolare>2006</AnnoSolare>"
+                 "<RedditoImponibile>9000</RedditoImponibile><ContributiVersati>1638</ContributiVersati>"
+                 "<AliquotaContributiva>18.2</AliquotaContributiva></RigaParasubordinati>")
+    # 1970 × 1,033937 = 2036,85589. L'anno 2007 non aggiunge mesi né retribuzioni.
+    file = estratto("".join(fpld(y) for y in range(2007, 2026)),
+                    gs(2006, 1970, 12, "10.000,00", 1970) + gs(2007, "2036,86") + dettaglio)
+    dati, note = caso_da_estratto(file)
+    assert not any("Montante GS" in n for n in note)
     toml = tmp_path / "caso.toml"
-    toml.write_text(dati_in_toml(*caso_da_estratto(file)), encoding="utf-8")
+    toml.write_text(dati_in_toml(dati, note), encoding="utf-8")
     for percorso in (file, toml):
         c = leggi_caso(percorso)
-        assert c.retribuzioni[-1].imponibile == 10000
-        assert c.retribuzioni[-1].gestione == "GS"
+        r, = [r for r in c.retribuzioni if r.gestione == "GS"]
+        assert (r.anno, r.imponibile, r.aliquota) == (2006, 10000, 19.7)
         e = vecchiaia(c)
-        assert e.diritto
-        if ok:
-            assert e.importo.quota_gs_annua == pytest.approx(2500 * .05608)
-        else:
-            assert not e.importo and "aliquota" in e.motivo_senza_importo
+        assert e.diritto and e.mesi_utili == 240 and e.importo
+        assert e.importo.quota_gs_annua == pytest.approx(1970 * 1.033937 * 1.034625 * 1.033201 *
+            1.017935 * 1.016165 * 1.011344 * 1.001643 * 1.005058 * 1.004684 * 1.005205 *
+            1.013478 * 1.018254 * 1.019199 * 1.009756 * 1.023082 * 1.036622 * 1.040445 * .05608)
 
 
-def test_xml_dettaglio_senza_doppio_conteggio(estratto):
-    pensione = "".join(fpld(y) for y in range(2006, 2025))
-    gs = ("<RigaMontanteParasubordinati><Anno>2025</Anno><Mesi>12</Mesi>"
-          "<RedditoImponibile>10000</RedditoImponibile></RigaMontanteParasubordinati>"
-          "<RigaParasubordinati><Anno>2025</Anno><RedditoImponibile>10000</RedditoImponibile>"
-          "<AliquotaDiComputo>25</AliquotaDiComputo></RigaParasubordinati>")
-    e = vecchiaia(leggi_caso(estratto(pensione, gs)))
-    assert e.importo.quota_gs_annua == pytest.approx(2500 * .05608)
-    senza = pensione.replace(">9000<", ">-<", 1)
-    e = vecchiaia(leggi_caso(estratto(senza, gs)))
-    assert e.diritto and not e.importo and "2006" in e.motivo_senza_importo
+def test_xml_aliquota_non_arrotondata(estratto):
+    # 2500,17 / 10003 × 100 = 24,9942...%. La quota deve usare esattamente 2500,17.
+    file = estratto("".join(fpld(y) for y in range(2006, 2025)), gs(2025, 2500.17, 12, 10003, 2500.17))
+    c = leggi_caso(file)
+    assert c.retribuzioni[-1].aliquota == 2500.17 / 10003 * 100
+    assert vecchiaia(c).importo.quota_gs_annua == pytest.approx(2500.17 * .05608, abs=1e-10)
+
+
+@pytest.mark.parametrize("mesi,reddito,contributi", [
+    (None, 10000, 2500), (12, None, 2500), (12, 10000, None), (12, 0, 0),
+    (12, 10000, 9900), (12, 10000, "abc"), (13, 10000, 2500), (1.5, 10000, 2500),
+])
+def test_xml_gs_incompleto(estratto, mesi, reddito, contributi):
+    file = estratto("".join(fpld(y) for y in range(2005, 2024)),
+                    gs(2024, 2500, 12, 10000, 2500) + gs(2025, 5000, mesi, reddito, contributi))
+    e = vecchiaia(leggi_caso(file))
+    assert e.diritto and not e.importo
+    assert "GS" in e.motivo_senza_importo and "2025" in e.motivo_senza_importo
+
+
+def test_xml_disoccupazione_e_gs_distinte(estratto, tmp_path):
+    from test_import_estratto import _riga
+    pensione = _riga("2005-01-01", "2005-12-31", "FPLD", "Disoccupazione", "Settimane", 52, 52)
+    pensione += "".join(fpld(y) for y in range(2006, 2024))
+    file = estratto(pensione, gs(2024, 2500, 12, 10000, 2500) + gs(2025, 5000, 12, 10000))
+    toml = tmp_path / "caso.toml"
+    toml.write_text(dati_in_toml(*caso_da_estratto(file)), encoding="utf-8")
+    for origine in (file, toml):
+        e = vecchiaia(leggi_caso(origine))
+        assert e.diritto and not e.importo
+        motivo = e.motivo_senza_importo
+        assert "disoccupazione" in motivo and "retribuzione" in motivo
+        assert motivo.index("FPLD") < motivo.index("2005") < motivo.index("GS") < motivo.index("2025")
 
 
 @pytest.mark.parametrize("campo", ["imponibile", "settimane", "aliquota"])
@@ -177,15 +209,23 @@ def test_aliquota_mancante_con_computo():
     assert r.esiti_cumulo[0].diritto and r.esiti_cumulo[0].motivo_senza_importo
 
 
-def test_xml_aliquote_non_univoche(estratto):
-    pensione = "".join(fpld(y) for y in range(2006, 2025))
-    gs = ("<RigaMontanteParasubordinati><Anno>2025</Anno><Mesi>12</Mesi>"
-          "<RedditoImponibile>10000</RedditoImponibile></RigaMontanteParasubordinati>")
-    for tasso in (24, 25):
-        gs += (f"<RigaParasubordinati><Anno>2025</Anno><RedditoImponibile>5000</RedditoImponibile>"
-               f"<AliquotaComputo>{tasso}</AliquotaComputo></RigaParasubordinati>")
-    e = vecchiaia(leggi_caso(estratto(pensione, gs)))
-    assert e.diritto and e.importo is None and "aliquota" in e.motivo_senza_importo
+@pytest.mark.parametrize("inps,tasso", [(1009.76, None), (1009.79, None), (1019.20, True), (1050, False)])
+def test_montante_di_controllo(estratto, inps, tasso):
+    # 2022 senza lavoro. Programma 1000 × 1,009756 = 1009,756.
+    # Con il solo fattore alternativo 1000 × 1,01920 = 1019,20.
+    file = estratto("".join(fpld(y) for y in range(2002, 2021)),
+                    gs(2021, 1000, 12, 4000, 1000) + gs(2022, inps))
+    c = leggi_caso(file)
+    note = [n for n in c.note_importazione if "Montante GS" in n]
+    if tasso is None:
+        assert not note
+    else:
+        nota, = note
+        assert "2022" in nota and "1.009,76" in nota
+        assert ("tasso 2021" in nota) == tasso
+        assert ("1.019,20" if tasso else "1.050,00") in nota
+    # In tutti i casi si applica il tasso delle tabelle, anche se il montante XML differisce.
+    assert vecchiaia(c).importo.quota_gs_annua == pytest.approx(1009.756 * 1.023082 * 1.036622 * 1.040445 * .05608)
 
 
 def test_aliquota_principale_illeggibile():
@@ -193,3 +233,12 @@ def test_aliquota_principale_illeggibile():
     c.retribuzioni[-3].aliquota = "?"
     e = simula(c, IPOTESI).esiti_cumulo[0]
     assert e.diritto and e.importo is None and "aliquota" in e.motivo_senza_importo
+
+
+def test_xml_due_righe_nello_stesso_anno(estratto):
+    # 5 + 7 mesi e 4000 + 6000 euro: un solo anno da 12 mesi, con aliquota 2500 / 10000 = 25%.
+    righe = gs(2024, 1000, 5, 4000, 1000) + gs(2024, 2500, 7, 6000, 1500)
+    dati, _ = caso_da_estratto(estratto(fpld(2010, 52), righe))
+    voce, = [r for r in dati["retribuzioni"] if r.get("gestione") == "GS"]
+    assert (voce["imponibile"], voce["settimane"], voce["aliquota"]) == (10000, 52, 25)
+    assert "anni_incompleti_gs" not in dati["assistito"]

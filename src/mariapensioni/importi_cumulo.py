@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 from math import ceil, isclose, isfinite
 
-from .avvisi import Avvisi
+from .avvisi import Avvisi, elenca_anni
 from .contributivo import calcola_contributivo
 from .diritto import importo_misto
 from .import_estratto import SETTIMANE_ANNO
@@ -68,9 +68,17 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
         raise ValueError("Verificare i periodi rispetto a nascita e decorrenza.")
     if min(mesi["GS"]) // 12 < INIZIO_CONTRIBUTIVO.year:
         raise ValueError("GS prima del 1996: riscatti non gestiti nel calcolo in cumulo.")
-    if caso.anni_incompleti_cumulo:
-        raise ValueError("Completare retribuzioni e settimane delle righe incomplete per gli anni "
-                         + ", ".join(map(str, sorted(set(caso.anni_incompleti_cumulo)))) + ".")
+    problemi = []
+    disoccupazione = set(caso.anni_disoccupazione_fpld)
+    altri = set(caso.anni_incompleti_cumulo) - disoccupazione
+    if disoccupazione:
+        problemi.append(f"FPLD {elenca_anni(disoccupazione)}: disoccupazione senza retribuzione.")
+    if altri:
+        problemi.append(f"FPLD {elenca_anni(altri)}: completare retribuzioni e settimane.")
+    if caso.anni_incompleti_gs:
+        problemi.append(f"GS {elenca_anni(set(caso.anni_incompleti_gs))}: verificare mesi, reddito, contributi e aliquota.")
+    if problemi:
+        raise ValueError(" ".join(problemi))
     # Senza GS ante 1996 l'anzianità complessiva a quella data è tutta nel FPLD.
     f = _posizione(caso, "FPLD", mesi["FPLD"], righe)
     g = _posizione(caso, "GS", mesi["GS"], righe)

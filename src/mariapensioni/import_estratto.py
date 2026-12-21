@@ -34,6 +34,8 @@ from datetime import date, datetime
 from fractions import Fraction
 from pathlib import Path
 
+from .date_utils import formatta_euro
+from .normativa import Normativa
 from .periodi_estratto import periodi_da_righe
 
 SETTIMANE_ANNO = 52
@@ -198,83 +200,82 @@ def _numero_estratto(testo: str) -> float | None:
         return None
 
 
-def _retribuzioni_gs(radice: ET.Element, incompleti: set[int], note: list[str]) -> list[dict]:
-    """L'importo richiede l'aliquota di computo, non il totale trattenuto in busta."""
-    righe = []
-    dettagli = defaultdict(list)
-    for r in radice.iter("RigaParasubordinati"):
-        anno = _testo(r, "Anno")
-        if anno.isdecimal():
-            dettagli[int(anno)].append(r)
-
-    def aliquota(r):
-        valore = _testo(r, "AliquotaComputo") or _testo(r, "AliquotaDiComputo")
-        return _numero_estratto(valore.removesuffix("%").strip())
-
-    riepiloghi = list(radice.iter("RigaMontanteParasubordinati"))
-    per_anno = defaultdict(int)
-    for r in riepiloghi:
-        per_anno[int(_testo(r, "Anno"))] += 1
-    for r in riepiloghi:
-        anno = int(_testo(r, "Anno"))
-        mesi = _numero_estratto(_testo(r, "Mesi"))
-        reddito = _numero_estratto(_testo(r, "RedditoImponibile"))
-        tasso = aliquota(r)
-        # Con un solo riepilogo annuo, i dettagli possono integrare i campi
-        # mancanti. Mai sommare il riepilogo ai dettagli o mediare le aliquote.
-        if per_anno[anno] == 1 and dettagli[anno]:
-            basi = [_numero_estratto(_testo(d, "RedditoImponibile")) for d in dettagli[anno]]
-            tassi = {aliquota(d) for d in dettagli[anno]}
-            if all(basi):
-                somma = round(sum(basi), 2)
-                if reddito is None:
-                    reddito = somma
-                if somma == round(reddito, 2):
-                    if tasso is None and len(tassi) == 1:
-                        tasso = tassi.pop()
-                    elif tasso is not None and tassi - {None, tasso}:
-                        tasso = None
-                else:
-                    incompleti.add(anno)
-            elif all(b is None for b in basi) and tasso is None and len(tassi) == 1:
-                tasso = tassi.pop()
-        if not mesi or not mesi.is_integer() or not reddito:
-            incompleti.add(anno)
+def _controlla_montante_gs(contributi, saldi, note):
+    """Confronto a fine anno. Nessun saldo INPS entra nel calcolo della pensione."""
+    if not saldi or not contributi:
+        return
+    normativa = Normativa()
+    programma = confronto = 0.0
+    scarto = None
+    solo_2021 = True
+    primo = min(contributi)
+    for anno in range(primo, max(saldi) + 1):
+        tasso = 1.0 if anno == primo else normativa.tasso_capitalizzazione(anno - 1)
+        if tasso is None:
+            break  # niente tassi ipotetici nel controllo
+        versato = contributi.get(anno, 0)
+        programma = programma * tasso + versato
+        # Fattore osservato nel passaggio 2021-22, solo per spiegare lo scarto.
+        confronto = confronto * (1.01920 if anno == 2022 and anno > primo else tasso) + versato
+        if anno not in saldi:
             continue
-        voce = dict(anno=anno, gestione="GS", imponibile=reddito, settimane=mesi * SETTIMANE_ANNO / 12)
-        if tasso and tasso <= 100:
-            voce["aliquota"] = tasso
-        else:
-            note.append(f"GS {anno}: completare l'aliquota di computo per stimare il cumulo.")
-        righe.append(voce)
-    return righe
+        inps = saldi[anno]
+        if abs(inps - confronto) > 1:  # sotto 1 euro sono gli arrotondamenti INPS anno per anno
+            solo_2021 = False
+        if abs(inps - programma) > 1:
+            scarto = (anno, inps, programma)
+    if scarto:
+        anno, inps, calcolato = scarto
+        motivo = " Scarto compatibile con il solo tasso 2021 (1,01920 nell'estratto)." if solo_2021 else ""
+        note.append(f"Montante GS al 31/12/{anno}. INPS {formatta_euro(inps)}, "
+                    f"programma {formatta_euro(calcolato)}.{motivo} Si usano i tassi del programma.")
 
 
-def _righe_gestione_separata(radice: ET.Element) -> list[RigaEstratto]:
-    """Gestione Separata: l'estratto dà solo l'anno e i mesi accreditati, senza date.
-
-    La legge mette i mesi accreditati all'inizio dell'anno (art. 2, c. 29, L. 335/1995): 5 mesi nel
-    2010 = da gennaio a maggio. Nel 1996 si parte da aprile, quando la gestione è nata.
-    """
-    mesi: dict[int, int] = defaultdict(int)
-    redditi: dict[int, float] = defaultdict(float)
+def _righe_gestione_separata(radice, note):
+    """Per il diritto valgono i mesi. Per la misura solo i contributi del riepilogo."""
+    righe, retribuzioni = [], []
+    incompleti, contributi, saldi = set(), {}, {}
+    campi = ("Mesi", "RedditoImponibile", "Contributi")
+    somme = {}
     for r in radice.iter("RigaMontanteParasubordinati"):
         anno = int(_testo(r, "Anno"))
-        mesi[anno] += int(_numero_estratto(_testo(r, "Mesi")) or 0)
-        redditi[anno] += _numero_estratto(_testo(r, "RedditoImponibile")) or 0
-    righe = []
-    for anno, numero in mesi.items():
+        saldo = _numero_estratto(_testo(r, "MontanteContributivo"))
+        if saldo is not None:
+            saldi[anno] = saldo
+        if not any(_testo(r, c) for c in campi):
+            continue  # solo rivalutazione, nessun mese da accreditare
+        valori = [_numero_estratto(_testo(r, c)) or 0.0 for c in campi]
+        if not all(valori):
+            incompleti.add(anno)
+        # Più righe dello stesso anno si sommano.
+        somme[anno] = [x + y for x, y in zip(somme.get(anno, (0.0, 0.0, 0.0)), valori)]
+    for anno, (mesi, reddito, valore) in sorted(somme.items()):
         primo = 4 if anno == 1996 else 1
-        numero = min(numero, 13 - primo)
-        if numero > 0:
+        numero = min(int(mesi), 13 - primo)
+        settimane = numero * SETTIMANE_ANNO / 12
+        if numero:
+            # I mesi accreditati partono da gennaio, da aprile nel 1996.
             ultimo = primo + numero - 1
-            settimane = numero * SETTIMANE_ANNO / 12
             righe.append(RigaEstratto(
                 dal=date(anno, primo, 1), al=date(anno, ultimo, calendar.monthrange(anno, ultimo)[1]),
                 fondo="GS", descrizione="Gestione Separata", settimane_diritto=settimane,
-                settimane_calcolo=settimane, retribuzione=redditi[anno],
+                settimane_calcolo=settimane, retribuzione=reddito,
             ))
-    return righe
+        aliquota = valore / reddito * 100 if reddito else 0
+        # Controllo di plausibilità, non una tabella di aliquote legali.
+        valida = anno not in incompleti and numero == mesi and 5 <= aliquota <= 50
+        if not valida:
+            incompleti.add(anno)
+        else:
+            contributi[anno] = valore
+        if numero and reddito:
+            voce = dict(anno=anno, gestione="GS", imponibile=reddito, settimane=settimane)
+            if valida:
+                voce["aliquota"] = aliquota
+            retribuzioni.append(voce)
+    if not incompleti:
+        _controlla_montante_gs(contributi, saldi, note)
+    return righe, retribuzioni, sorted(incompleti)
 
 
 def _elenco_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
@@ -474,7 +475,8 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         generali = leggi_righe(radice)
         privato = any(r.fondo in GESTIONI_CALCOLATE for r in generali)
         pubblici = _elenco_pubblici(radice, note) if privato else _righe_pubblici(radice, note)
-        righe = generali + _righe_gestione_separata(radice) + pubblici
+        gs, retribuzioni_gs, incompleti_gs = _righe_gestione_separata(radice, note)
+        righe = generali + gs + pubblici
     except ET.ParseError as errore:
         raise ValueError(f"il file non è un XML valido ({errore}). Riscaricarlo dal sito INPS.") from errore
     except (AttributeError, TypeError) as errore:
@@ -598,7 +600,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         )
 
     # Gestione Separata senza mesi accreditati nell'estratto: si segnala, non si inventa.
-    if radice.find(".//RigaParasubordinati") is not None and not any(r.fondo == "GS" for r in righe):
+    if not gs and (incompleti_gs or radice.find(".//RigaParasubordinati") is not None):
         assistito["altre_gestioni"].append("Gestione Separata: mesi accreditati non indicati nell'estratto")
         note.append("Gestione Separata: l'estratto ha compensi ma non i mesi accreditati. Chiederli all'INPS.")
 
@@ -607,12 +609,18 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     utili = [r for r in righe if r.settimane_diritto > 0]
     if {r.fondo for r in utili} == {"FPLD", "GS"}:
         periodi = periodi_da_righe(utili, assistito["data_riferimento"])
-        incompleti = {r.dal.year for r in principali if r.settimane_diritto > 0
-                      and (not r.retribuzione or not r.settimane_calcolo)}
-        retribuzioni.extend(_retribuzioni_gs(radice, incompleti, note))
-        if incompleti:
-            assistito["anni_incompleti_cumulo"] = sorted(incompleti)
-            note.append("Dopo aver completato i dati mancanti eliminare i relativi anni da anni_incompleti_cumulo.")
+        retribuzioni.extend(retribuzioni_gs)
+        mancanti = [r for r in principali if r.settimane_diritto > 0 and (not r.retribuzione or not r.settimane_calcolo)]
+        if mancanti:
+            assistito["anni_incompleti_cumulo"] = sorted({r.dal.year for r in mancanti})
+            disoccupazione = {r.dal.year for r in mancanti if not r.retribuzione
+                              and r.tipo_figurativa in ("disoccupazione", "altra_disoccupazione")}
+            if disoccupazione:
+                assistito["anni_disoccupazione_fpld"] = sorted(disoccupazione)
+        if incompleti_gs:
+            assistito["anni_incompleti_gs"] = incompleti_gs
+        if mancanti or incompleti_gs:
+            note.append("Dopo aver integrato i dati togliere gli anni corretti dagli elenchi delle incompletezze.")
         note.append(
             "Periodi per cumulo e totalizzazione ricavati dalle settimane dell'estratto (52 settimane = 12 mesi, "
             "mai più del dovuto): la data di maturazione può spostarsi di qualche mese. I mesi della Gestione "

@@ -102,10 +102,11 @@ gestione e in `[[retribuzioni]]` anno, gestione, imponibile e settimane. Per la 
 ma ciascuna gestione considera i propri imponibili. Le settimane delle righe dello stesso anno e
 gestione si sommano e devono corrispondere ai mesi, con arrotondamento all'intero adiacente.
 
-L'importazione legge `RedditoImponibile` e `Mesi` dal montante GS. Cerca `AliquotaComputo` o
-`AliquotaDiComputo` esplicite, senza ricavarle dal totale versato. Se mancano dati, completare il
-TOML e togliere da `anni_incompleti_cumulo` solo gli anni corretti. Se una quota resta incerta,
-ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
+Dall'estratto XML l'aliquota GS si ricava dal riepilogo annuale, `Contributi` diviso `RedditoImponibile`:
+quei contributi sono già quelli validi per la pensione. Il montante dell'INPS serve solo da controllo e, se
+è diverso da quello del programma, una nota riporta le due cifre. Se mancano dati, completare il TOML e
+togliere gli anni corretti da `anni_incompleti_cumulo`, `anni_disoccupazione_fpld` e `anni_incompleti_gs`.
+Se una quota resta incerta, ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
 Non viene presentata una somma parziale. Per la totalizzazione si calcola solo il diritto.
 
 Nel JSON completo consultare `esiti_cumulo`, nella sintesi `esiti_cumulo_totalizzazione`.

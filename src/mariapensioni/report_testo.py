@@ -204,8 +204,9 @@ def _serializza(valore):
 def resoconto_json(r: Risultato) -> str:
     dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
     dati.update(asdict(r))
-    if not r.caso.anni_incompleti_cumulo:
-        dati["caso"].pop("anni_incompleti_cumulo")
+    for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs"):
+        if not dati["caso"][campo]:
+            dati["caso"].pop(campo)
     for esito in dati.get("esiti_cumulo", []):
         for campo in ("importo", "motivo_senza_importo"):
             if esito[campo] is None:
