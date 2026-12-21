@@ -7,7 +7,7 @@ from datetime import date
 
 from .avvisi import Avvisi
 from .computo import computo_pertinente, condizioni_mancanti
-from .cumulo import EsitoCumulo, valuta_cumulo
+from .cumulo import EsitoCumulo, problema_dati_gs, valuta_cumulo
 from .date_utils import eta_in_mesi
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
@@ -100,7 +100,10 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         )
 
     # 1. Per ogni prestazione: requisiti, data di maturazione, decorrenza, importo.
-    esiti = _esiti(caso, normativa, ipotesi, avvisi)
+    problema_gs = problema_dati_gs(caso) if caso.periodi and (
+        caso.gestione == "GS" or caso.computo_gs or computo_pertinente(caso)
+    ) else ""
+    esiti = _esiti(caso, normativa, ipotesi, avvisi, problema_gs)
     # 2. Domande da fare all'assistito e controlli da eseguire (solo quelli che servono).
     verifiche = elenca_verifiche(caso, esiti)
     # 3. Computo nella Gestione Separata: se è possibile, si rifà tutto il calcolo per confronto.
@@ -120,9 +123,11 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
                 norma="art. 3 DM 282/1996",
             ))
         else:
-            esiti_computo = _esiti(replace(caso, computo_gs=True), normativa, ipotesi, avvisi)
+            esiti_computo = _esiti(replace(caso, computo_gs=True), normativa, ipotesi, avvisi, problema_gs)
             verifiche.append(Verifica(
                 "Computo nella Gestione Separata",
+                "Computo sospeso. " + (problema_gs or "Controllare la gestione principale negli avvisi.")
+                if not esiti_computo else
                 "Possibile: il confronto è nella sezione del computo. Tutti i contributi si calcolano "
                 "con il contributivo e si accede anche alle pensioni a 64 e 71 anni; la scelta è "
                 "irrevocabile. " + ("Per il cumulo consultare le quote nella sezione dedicata." if caso.periodi else
@@ -144,7 +149,8 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
     )
 
 
-def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi) -> list[EsitoPrestazione]:
+def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi,
+           problema_gs: str) -> list[EsitoPrestazione]:
     """Verifica di tutte le prestazioni, nell'ordine del resoconto."""
     if caso.periodi and any(
         (r.gestione or caso.gestione) == caso.gestione and r.aliquota is not None
@@ -158,9 +164,8 @@ def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi) -
         if caso.gestione == "GS" and not caso.contributivo_puro:
             avvisi.aggiungi("Per la simulazione ordinaria indicare come principale la gestione anteriore al 1996.")
             return []
-        if any((r.gestione or caso.gestione) == "GS" and
-               (type(r.aliquota) not in (int, float) or not 0 < r.aliquota <= 100) for r in caso.retribuzioni):
-            avvisi.aggiungi("Calcolo separato della GS o computo sospeso. Completare le aliquote GS.")
+        if problema_gs:
+            avvisi.aggiungi(("Computo sospeso. " if caso.computo_gs else "Calcolo GS sospeso. ") + problema_gs)
             return []
     esiti = [
         verifica_prestazione(caso, normativa.prestazioni[codice], normativa, ipotesi, avvisi)

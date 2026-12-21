@@ -28,11 +28,10 @@ def _positivo(x):
     return type(x) in (float, int) and isfinite(x) and x > 0
 
 
-def _posizione(caso: Caso, gestione: str, mesi: set[int], righe: list[AnnoRetributivo]) -> Caso:
+def verifica_anni(gestione: str, mesi: set[int], proprie: list[AnnoRetributivo]) -> Counter:
     # I mesi comuni alle due gestioni restano in entrambe le quote.
     attesi = Counter(m // 12 for m in mesi)
     settimane = Counter()
-    proprie = [r for r in righe if r.gestione == gestione]
     for r in proprie:
         if r.anno not in attesi:
             raise ValueError(f"{gestione} {r.anno}: retribuzione senza periodo corrispondente.")
@@ -48,6 +47,13 @@ def _posizione(caso: Caso, gestione: str, mesi: set[int], righe: list[AnnoRetrib
         previste = numero * SETTIMANE_ANNO / 12
         if not int(previste) <= settimane[anno] <= ceil(previste) and not isclose(settimane[anno], previste):
             raise ValueError(f"{gestione} {anno}: settimane non coerenti con i mesi dichiarati.")
+
+    return attesi
+
+
+def _posizione(caso: Caso, gestione: str, mesi: set[int], righe: list[AnnoRetributivo]) -> Caso:
+    proprie = [r for r in righe if r.gestione == gestione]
+    attesi = verifica_anni(gestione, mesi, proprie)
 
     def fino(anno):
         return sum(n for a, n in attesi.items() if a <= anno) * SETTIMANE_ANNO / 12

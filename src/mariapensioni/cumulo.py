@@ -12,10 +12,11 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date
 
+from .avvisi import elenca_anni
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, Ipotesi, PeriodoAssicurativo
-from .importi_cumulo import ImportoCumulo, calcola_importo
+from .importi_cumulo import ImportoCumulo, calcola_importo, verifica_anni
 from .normativa import Durata, Normativa
 
 GESTIONI_SUPPORTATE = {"FPLD", "GS"}
@@ -88,6 +89,22 @@ def _indice_mese(giorno: date) -> int:
 
 def _mesi_periodo(periodo: PeriodoAssicurativo) -> set[int]:
     return set(range(_indice_mese(periodo.dal), _indice_mese(periodo.al) + 1))
+
+
+def problema_dati_gs(caso: Caso) -> str:
+    """Un anno senza reddito può mancare del tutto dalle retribuzioni importate."""
+    if caso.anni_incompleti_gs:
+        anni = elenca_anni(set(caso.anni_incompleti_gs))
+        return f"GS {anni}: verificare mesi, reddito, contributi e aliquota."
+    mesi = {m for p in caso.periodi if _normalizza_gestione(p.gestione) == "GS" for m in _mesi_periodo(p)}
+    if not mesi:
+        return "Mancano i periodi della GS."
+    righe = [r for r in caso.retribuzioni if _normalizza_gestione(r.gestione or caso.gestione) == "GS"]
+    try:
+        verifica_anni("GS", mesi, righe)
+    except ValueError as errore:
+        return str(errore)
+    return ""
 
 
 def _insiemi_mesi(periodi: list[PeriodoAssicurativo]) -> tuple[set[int], set[int], int]:

@@ -200,12 +200,45 @@ def test_toml_incompleto(tmp_path, campo):
     assert e.diritto and e.importo is None and "2026" in e.motivo_senza_importo
 
 
+def test_computo_xml_senza_reddito_gs(estratto):
+    privati = fpld(1995) + "".join(fpld(y) for y in range(2006, 2024))
+    file = estratto(privati, gs(2024, 2500, 12, 10000, 2500) + gs(2025, 5000, 12, None, 2500))
+    c = leggi_caso(file)
+    assert 2025 in c.anni_incompleti_gs
+    c.settimane_gestione_separata = 104
+    r = simula(c, IPOTESI)
+    assert r.esiti and not r.esiti_computo
+    assert any("sospeso" in v.testo and "2025" in v.testo for v in r.verifiche)
+    c.computo_gs = True
+    diretto = simula(c, IPOTESI)
+    assert not diretto.esiti
+    assert any("sospeso" in a and "2025" in a for a in diretto.avvisi)
+
+
+@pytest.mark.parametrize("errore", ["anno assente", "settimane", "reddito"])
+def test_computo_gs_richiede_anni_completi(errore):
+    c = caso()
+    c.settimane_gestione_separata = 104
+    assert simula(c, IPOTESI).esiti_computo
+    if errore == "anno assente":
+        c.retribuzioni.pop()
+    elif errore == "settimane":
+        c.retribuzioni[-1].settimane = 26
+    else:
+        c.retribuzioni[-1].imponibile = 0
+    r = simula(c, IPOTESI)
+    assert r.esiti and not r.esiti_computo
+    assert r.esiti_cumulo[0].diritto and not r.esiti_cumulo[0].importo
+    assert any("GS" in a and "2025" in a for a in r.avvisi)
+
+
 def test_aliquota_mancante_con_computo():
     c = caso()
     c.settimane_gestione_separata = 104
     c.retribuzioni[-1].aliquota = None
     r = simula(c, IPOTESI)
     assert not r.esiti_computo
+    assert not any("il confronto è nella sezione" in v.testo for v in r.verifiche)
     assert r.esiti_cumulo[0].diritto and r.esiti_cumulo[0].motivo_senza_importo
 
 
