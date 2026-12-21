@@ -42,7 +42,9 @@ def vecchiaia(c):
 
 
 def test_misto_e_due_json():
-    # 1995 dà solo B = 2% × 10000 × somma coefficienti B / 19 = 283,455789.
+    # 1995 dà solo B. Soglia sui coefficienti = 80% × 26,9283 / 19 = 1,133823...
+    # Esclusi 2022 e 2023 (104 settimane su un massimo di 247). Rimangono 17 anni.
+    # B = 2% × 10000 × (26,9283 - 1,1105 - 1,0432) / 17 = 291,465882...
     # Per il 2006-23 sommare i prodotti da ciascun anno fino al 2024.
     # P(2023)=1,036622 × 1,040445, P(2022)=1,023082 × P(2023), ecc.
     # C = 3300 × 21,480023001558 × 5,608%. GS = 2500 × (1,040445 + 1) × 5,608%.
@@ -53,15 +55,16 @@ def test_misto_e_due_json():
     assert c == originale and e.decorrenza == date(2026, 1, 1)
     i = e.importo
     assert (i.sistema_fpld, i.sistema_gs) == ("misto", "contributivo")
-    assert i.quota_fpld_annua == pytest.approx(200 * 26.9283 / 19 + 3300 * 21.480023001558 * .05608)
+    assert i.quota_fpld_annua == pytest.approx(200 * 24.7746 / 17 + 3300 * 21.480023001558 * .05608)
     assert i.quota_gs_annua == pytest.approx(2500 * 2.040445 * .05608)
-    assert i.lordo_annuo == pytest.approx(4544.705155234)
+    assert i.lordo_annuo == pytest.approx(4552.715248113)
+    assert any("Quota B" in a and "104 settimane escluse" in a for a in i.avvisi)
     assert i.lordo_mensile_13 == pytest.approx(i.lordo_annuo / 13)
     assert "minimo" in " ".join(i.avvisi)
     for risultato in (r, anonimizza(r)):
         testo = resoconto_testo(risultato)
         assert "Quota FPLD (misto)" in testo and "Quota GS (contributivo)" in testo
-        assert "4.544,71 €" in testo
+        assert "4.552,72 €" in testo
         for dati in (json.loads(resoconto_json(risultato))["esiti_cumulo"],
                      sintesi(risultato)["esiti_cumulo_totalizzazione"]):
             assert [v["importo"]["sistema_fpld"] for v in dati if "importo" in v] == ["misto"]

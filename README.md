@@ -22,9 +22,18 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 - Per chi ha contributi prima del 1996 confronta l'importo con quello dell'opzione per il
   calcolo contributivo (circ. INPS 181/2001), se i contributi sono tutti da dipendente privato.
 - Gestioni: lavoratori dipendenti (FPLD), artigiani, commercianti e Gestione Separata.
-  Per artigiani e commercianti usa le loro aliquote e le medie dei redditi degli autonomi
-  (quota A sugli ultimi 10 anni, quota B sugli ultimi 15); nella Gestione Separata l'aliquota
-  si copia dall'estratto, anno per anno.
+  Nella Gestione Separata l'aliquota si copia dall'estratto, anno per anno.
+- Per la quota B con meno di 15 anni al 31/12/1992 nella singola gestione, alle settimane
+  dal 1993 si aggiungono fino a 260 settimane precedenti per il FPLD e 520 per artigiani
+  e commercianti ([circolare INPS 50/1993, § 4.1](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare+numero+50+del+23-2-1993.htm)).
+  Per ogni anno dal 1993 si confronta il valore settimanale rivalutato con l'80% della
+  media settimanale dello stesso periodo. Si escludono dalla sola media della quota B i
+  valori pari o inferiori alla soglia, iniziando dai più bassi, fino al 25% delle settimane
+  dal 1993 arrotondato per eccesso. L'anzianità resta invariata.
+  **L'applicazione al sistema misto è dedotta** perché la
+  [circolare INPS 86/1994, § 2.2](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare+numero+86+del+14-3-1994.htm)
+  precede la riforma del 1995. Per gli autonomi con almeno 15 anni al 1992 il periodo
+  di 780 settimane resta da verificare.
 - Dipendenti civili dello Stato (CTPS, scuola e ministeri; bozza, vedi `esempi/stato.toml`): quote A e B con il
   DPR 1092/1973, ancora da confrontare con un atto INPS di un dipendente civile. Militari e polizia non sono compresi.
 - Casse pubbliche CPDEL, CPS, CPI e CPUG (bozza, vedi `esempi/enti_locali.toml`): quote A e B con le tabelle

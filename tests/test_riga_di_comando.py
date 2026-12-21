@@ -45,11 +45,13 @@ def test_file_inesistente(capsys):
 
 
 def test_inflazione_predefinita(capsys):
-    # Senza --inflazione resta l'1,5% annuo delle ipotesi: il risultato non cambia.
+    # Inflazione 1,5%. Dal 1993 la soglia è 528,2101 euro. Escluse le 156 settimane
+    # 1993-95 dalla sola media, la quota B resta su tre anni e vale 2.033,2602 euro.
     assert main(["calcola", str(ESEMPI / "sistema_misto.toml"), "--data-elaborazione", "2026-12-17"]) == 0
     uscita = capsys.readouterr().out
     assert "del 1,50% annuo" in uscita  # la riga del resoconto va a capo prima di "del"
-    assert "Importo lordo mensile (13 mensilità): 2.106,46 €" in uscita
+    assert "Importo lordo mensile (13 mensilità): 2.109,07 €" in uscita
+    assert "156 settimane escluse" in " ".join(uscita.split())
 
 
 def test_inflazione_dalla_riga_di_comando(capsys):
@@ -60,4 +62,5 @@ def test_inflazione_dalla_riga_di_comando(capsys):
     ) == 0
     uscita = capsys.readouterr().out
     assert "del 3,00% annuo" in uscita
-    assert "Importo lordo mensile (13 mensilità): 2.127,81 €" in uscita
+    # Soglia 550,3071 euro, stessi anni esclusi. Quota B annua 2.118,5657 euro.
+    assert "Importo lordo mensile (13 mensilità): 2.130,51 €" in uscita

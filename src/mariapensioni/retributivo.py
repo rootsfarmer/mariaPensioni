@@ -7,12 +7,9 @@ La pensione retributiva di ogni quota è, in breve:
 - Quota A: anni fino al 31/12/1992; retribuzione media delle ultime 260 settimane (5 anni)
   prima della pensione, rivalutata con i coefficienti della quota A.
 - Quota B: anni dal 1993 al 1995 (misto) o fino al 2011 (chi aveva 18 anni al 1995);
-  retribuzione media delle ultime 520 settimane (10 anni), rivalutata con i coefficienti
-  della quota B. Il dipendente che al 1992 aveva meno di 15 anni usa le ultime 260 settimane
-  più tutte quelle dal 1993 (art. 3, c. 1, D.Lgs. 503/1992; art. 3, c. 8, L. 297/1982).
-- Artigiani e commercianti: al posto delle retribuzioni ci sono i redditi d'impresa, e le
-  medie si fanno su periodi più lunghi (quota A 520 settimane, quota B 780): i numeri
-  stanno nella tabella `dati/aliquote.toml`.
+  con almeno 15 anni al 1992 si usano le ultime 520 settimane (780 per ART e COM).
+  Con meno di 15 anni, FPLD, ART e COM usano il periodo della quota A più le settimane
+  dal 1993, con l'esclusione dei valori bassi dalla sola media.
 - Gli anni delle quote A e B insieme non superano 40 (2.080 settimane).
 
 Esempio: media rivalutata 30.000 €, 10 anni in quota A -> 30.000 x 10 x 2% = 6.000 € l'anno.
@@ -25,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from math import ceil, fsum, isclose
 
 from .avvisi import Avvisi
 from .contributivo import AnnoLavoro, anni_di_lavoro
@@ -52,6 +50,30 @@ class Quota:
         return self.settimane / 52
 
 
+def _esclusioni_b(anni: dict[int, tuple[float, float]]) -> tuple[float, float]:
+    """Importo rivalutato e settimane da sottrarre, a finestra già selezionata.
+
+    D.Lgs. 373/1993, art. 2 e circ. INPS 86 del 14/03/1994, § 2.2, lett. d-i.
+    La soglia è unica e si calcola solo sugli anni dal 1993, prima delle esclusioni.
+    """
+    settimane = fsum(s for _, s in anni.values())
+    if not settimane:
+        return 0.0, 0.0
+    soglia = 0.8 * fsum(totale for totale, _ in anni.values()) / settimane
+    limite = ceil(settimane / 4)
+    escluso = tolte = 0.0
+    for media, durata in sorted((totale / s, s) for totale, s in anni.values()):
+        # L'uguaglianza è inclusa anche con lo scarto di rappresentazione dei decimali.
+        if media > soglia and not isclose(media, soglia, rel_tol=1e-14):
+            break
+        parte = min(durata, limite - tolte)
+        escluso += media * parte
+        tolte += parte
+        if tolte >= limite:
+            break
+    return escluso, tolte
+
+
 def retribuzione_media(
     anni: list[AnnoLavoro],
     settimane_volute: float | None,
@@ -60,17 +82,19 @@ def retribuzione_media(
     normativa: Normativa,
     ipotesi: Ipotesi,
     avvisi: Avvisi,
+    *,
+    escludi_basse: bool = False,
 ) -> tuple[float, float]:
     """Retribuzione media annua rivalutata e settimane usate.
 
     Si parte dall'anno più recente e si torna indietro finché si raccolgono le settimane
-    volute (260 o 520); dell'anno in cui ci si ferma si prende solo la parte che serve.
-    Con `settimane_volute` = None si usano tutti gli anni passati (dal 1993 per la quota B
-    di chi aveva meno di 15 anni al 1992).
+    volute. Dell'anno in cui ci si ferma si prende solo la parte che serve.
+    Con `settimane_volute` = None si usano tutti gli anni forniti.
     Media annua = somma delle retribuzioni rivalutate / settimane x 52.
     """
     somma = 0.0
     settimane = 0.0
+    dal_1993 = {}
     for a in sorted(anni, key=lambda x: x.anno, reverse=True):
         if a.settimane <= 0:
             continue
@@ -82,11 +106,28 @@ def retribuzione_media(
         parte = 1.0
         if settimane_volute is not None and settimane + a.settimane > settimane_volute:
             parte = (settimane_volute - settimane) / a.settimane
-        somma += a.imponibile * parte * coefficiente
-        settimane += a.settimane * parte
+        valore = a.imponibile * parte * coefficiente
+        durata = a.settimane * parte
+        somma += valore
+        settimane += durata
+        if escludi_basse and a.anno >= 1993 and durata > 0:
+            # Più righe con aliquote diverse nello stesso anno formano un'unica media.
+            totale, s = dal_1993.get(a.anno, (0.0, 0.0))
+            dal_1993[a.anno] = (totale + valore, s + durata)
         if settimane_volute is not None and settimane >= settimane_volute:
             break
-    if settimane == 0:
+    if dal_1993:
+        escluso, tolte = _esclusioni_b(dal_1993)
+        if tolte:
+            somma -= escluso
+            settimane -= tolte
+            numero = f"{tolte:g}".replace(".", ",")
+            escluse = "settimana esclusa" if tolte == 1 else "settimane escluse"
+            avvisi.aggiungi(
+                f"Quota B (decorrenza {anno_decorrenza}) — {numero} {escluse} dalla sola media "
+                "per valori bassi. Anzianità invariata (circ. INPS 86/1994, punto 2.2)."
+            )
+    if settimane <= 0:
         return 0.0, 0.0
     return somma / settimane * 52, settimane
 
@@ -197,14 +238,17 @@ def calcola_quote(
     else:
         settimane_media_a = normativa.settimane_media(caso.gestione, "A", Avvisi())
         media_a, usate_a = retribuzione_media(anni, settimane_media_a, "A", anno_d, normativa, ipotesi, avvisi)
-    # Quota B: ultime 520 settimane (autonomi 780). Con meno di 15 anni al 1992: 260 settimane più
-    # tutte quelle dal 1993. Autonomi e casse pubbliche: solo dal 1993, regola da verificare.
+    # Circ. INPS 50 del 23/02/1993, §§ 4.1.1 e 4.1.2. L'anzianità al 1992 è quella
+    # della singola gestione. Nel misto l'applicazione della circ. 86/1994 è dedotta.
     if caso.settimane_al_1992 < SETTIMANE_15_ANNI:
         dal_1993 = [a for a in anni if a.anno >= 1993]
-        volute_b, anni_b = None, dal_1993
-        if normativa.tipo_gestione(caso.gestione) == "dipendenti":
-            volute_b, anni_b = settimane_media_a + sum(a.settimane for a in dal_1993), anni
-        media_b, usate_b = retribuzione_media(anni_b, volute_b, "B", anno_d, normativa, ipotesi, avvisi)
+        if caso.gestione in ("FPLD", "ART", "COM"):
+            volute_b = settimane_media_a + fsum(a.settimane for a in dal_1993)
+            media_b, usate_b = retribuzione_media(
+                anni, volute_b, "B", anno_d, normativa, ipotesi, avvisi, escludi_basse=True
+            )
+        else:
+            media_b, usate_b = retribuzione_media(dal_1993, None, "B", anno_d, normativa, ipotesi, avvisi)
     else:
         settimane_media_b = normativa.settimane_media(caso.gestione, "B", avvisi)
         media_b, usate_b = retribuzione_media(anni, settimane_media_b, "B", anno_d, normativa, ipotesi, avvisi)
