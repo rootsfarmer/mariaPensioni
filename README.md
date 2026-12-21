@@ -109,6 +109,9 @@ togliere gli anni corretti da `anni_incompleti_cumulo`, `anni_disoccupazione_fpl
 Se una quota resta incerta, ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
 Non viene presentata una somma parziale. Per la totalizzazione si calcola solo il diritto.
 
+Per la sola «Disoccupazione» FPLD senza importo fino al 2012 si stima la media settimanale del lavoro nell'anno o nell'ultimo anno utile precedente (art. 8 L. 155/1981).
+La tredicesima può alzare la stima. Con il dato INPS correggere l'imponibile annuo nel TOML.
+
 Nel JSON completo consultare `esiti_cumulo`, nella sintesi `esiti_cumulo_totalizzazione`.
 Gli esiti di cumulo con diritto e decorrenza contengono `importo` oppure `motivo_senza_importo`.
 

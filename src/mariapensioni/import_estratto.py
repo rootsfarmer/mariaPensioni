@@ -34,6 +34,7 @@ from datetime import date, datetime
 from fractions import Fraction
 from pathlib import Path
 
+from .avvisi import elenca_anni
 from .date_utils import formatta_euro
 from .normativa import Normativa
 from .periodi_estratto import periodi_da_righe
@@ -459,6 +460,53 @@ def _arrotonda(valore: float) -> float:
     return round(valore, 1)
 
 
+def _misura_fpld(righe: list[RigaEstratto], note: list[str]) -> list[RigaEstratto]:
+    """Stima solo per la misura. Il diritto e i periodi conservano le righe originali."""
+    salari = defaultdict(float)
+    lavoro = defaultdict(float)
+    occupate = defaultdict(float)
+    da_stimare = []
+    misura = []
+    for r in righe:  # già divise per anno
+        anno = r.dal.year
+        if (anno <= 2012 and r.descrizione == "Disoccupazione"
+                and r.retribuzione == 0 and r.settimane_calcolo > 0):
+            da_stimare.append(r)
+            continue
+        misura.append(r)
+        occupate[anno] += r.settimane_calcolo
+        # Non basta l'assenza di una nota figurativa: escludere riscatti, volontari e voci ignote.
+        testo = r.descrizione.lower()
+        if (r.tipo_figurativa is None and r.retribuzione > 0 and r.settimane_calcolo > 0
+                and math.isfinite(r.retribuzione) and math.isfinite(r.settimane_calcolo)
+                and re.match(r"(lavoro|lav\.|apprendist|operaio|impiegat|dipendente)", testo)
+                and not re.search(r"agric|\bagr\b", testo)):
+            salari[anno] += r.retribuzione
+            lavoro[anno] += r.settimane_calcolo
+
+    stimati = set()
+    for r in da_stimare:
+        anno = r.dal.year
+        base = max((a for a in lavoro if a <= anno), default=None)
+        if base is None:
+            misura.append(r)
+            continue
+        settimane = min(r.settimane_calcolo, SETTIMANE_ANNO - occupate[anno])
+        if settimane > 0:
+            media = salari[base] / lavoro[base]
+            misura.append(replace(r, settimane_calcolo=settimane, retribuzione=media * settimane))
+            occupate[anno] += settimane
+            stimati.add(anno)
+    if stimati:
+        note.append(
+            f"Disoccupazione FPLD, retribuzione stimata per {elenca_anni(stimati)} (art. 8 L. 155/1981). "
+            "Si usa la media settimanale del lavoro nell'anno o, se assente, dell'ultimo anno utile precedente. "
+            "La stima può essere alta perché l'estratto può comprendere tredicesima e voci simili. "
+            "Se si ha il dato INPS, correggere la retribuzione annua (imponibile) nel TOML."
+        )
+    return misura
+
+
 def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     """Legge l'estratto XML. Restituisce (dati del caso, note per l'operatore).
 
@@ -517,14 +565,15 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     tutte_figurative = totali - ripartizione["effettive"]
 
     # Retribuzioni e settimane per il calcolo, anno per anno.
+    misura = _misura_fpld(principali, note) if principale == "FPLD" else principali
     retribuzioni_anno: dict[int, float] = defaultdict(float)
     incompleti = set()
-    for r in principali:
+    for r in misura:
         if pubblica and (not r.retribuzione or not r.settimane_calcolo):
             incompleti.add(r.dal.year)
             continue
         retribuzioni_anno[r.dal.year] += r.retribuzione
-    calcolo = _settimane_per_anno([r for r in principali if r.dal.year not in incompleti], "settimane_calcolo")
+    calcolo = _settimane_per_anno([r for r in misura if r.dal.year not in incompleti], "settimane_calcolo")
     retribuzioni = [
         {"anno": anno, "imponibile": round(retribuzioni_anno[anno], 2), "settimane": converti(calcolo.get(anno, 0))}
         for anno in sorted(retribuzioni_anno)
@@ -610,7 +659,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     if {r.fondo for r in utili} == {"FPLD", "GS"}:
         periodi = periodi_da_righe(utili, assistito["data_riferimento"])
         retribuzioni.extend(retribuzioni_gs)
-        mancanti = [r for r in principali if r.settimane_diritto > 0 and (not r.retribuzione or not r.settimane_calcolo)]
+        mancanti = [r for r in misura if r.settimane_diritto > 0 and (not r.retribuzione or not r.settimane_calcolo)]
         if mancanti:
             assistito["anni_incompleti_cumulo"] = sorted({r.dal.year for r in mancanti})
             disoccupazione = {r.dal.year for r in mancanti if not r.retribuzione
@@ -633,7 +682,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
             "(270 giornate = 52 settimane, massimo 52 l'anno). Sostituire i totali con le settimane "
             "certificate nell'ECOCERT."
         )
-    senza_retribuzione = 0 if pubblica else sum(r.settimane_calcolo for r in principali if r.retribuzione == 0)
+    senza_retribuzione = 0 if pubblica else sum(r.settimane_calcolo for r in misura if r.retribuzione == 0)
     if senza_retribuzione > 0:
         note.append(
             f"{senza_retribuzione:.0f} settimane hanno nell'estratto la retribuzione mancante (es. agricoli "

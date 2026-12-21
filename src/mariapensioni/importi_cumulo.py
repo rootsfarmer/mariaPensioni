@@ -3,7 +3,7 @@
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
-from math import ceil, isclose, isfinite
+from math import isfinite
 
 from .avvisi import Avvisi, elenca_anni
 from .contributivo import calcola_contributivo
@@ -45,23 +45,24 @@ def verifica_anni(gestione: str, mesi: set[int], proprie: list[AnnoRetributivo])
         if anno not in settimane:
             raise ValueError(f"{gestione}: manca la retribuzione del {anno}.")
         previste = numero * SETTIMANE_ANNO / 12
-        if not int(previste) <= settimane[anno] <= ceil(previste) and not isclose(settimane[anno], previste):
+        # Dall'estratto i mesi si ricavano dalle settimane per difetto: lo scarto resta sotto un mese.
+        if abs(settimane[anno] - previste) >= SETTIMANE_ANNO / 12 or settimane[anno] > SETTIMANE_ANNO + 0.01:
             raise ValueError(f"{gestione} {anno}: settimane non coerenti con i mesi dichiarati.")
 
-    return attesi
+    return settimane
 
 
 def _posizione(caso: Caso, gestione: str, mesi: set[int], righe: list[AnnoRetributivo]) -> Caso:
     proprie = [r for r in righe if r.gestione == gestione]
-    attesi = verifica_anni(gestione, mesi, proprie)
+    settimane = verifica_anni(gestione, mesi, proprie)
 
     def fino(anno):
-        return sum(n for a, n in attesi.items() if a <= anno) * SETTIMANE_ANNO / 12
+        return sum(n for a, n in settimane.items() if a <= anno)
 
     anno, mese = divmod(min(mesi), 12)
     return Caso(sesso=caso.sesso, data_nascita=caso.data_nascita, gestione=gestione,
                 data_riferimento=caso.data_riferimento, primo_contributo=date(anno, mese + 1, 1),
-                settimane_totali=len(mesi) * SETTIMANE_ANNO / 12, settimane_al_1992=fino(1992),
+                settimane_totali=sum(settimane.values()), settimane_al_1992=fino(1992),
                 settimane_al_1995=fino(1995), settimane_al_2011=fino(2011),
                 retribuzioni=proprie, settimane_annue_future=0)
 

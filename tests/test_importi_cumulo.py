@@ -275,3 +275,16 @@ def test_xml_due_righe_nello_stesso_anno(estratto):
     voce, = [r for r in dati["retribuzioni"] if r.get("gestione") == "GS"]
     assert (voce["imponibile"], voce["settimane"], voce["aliquota"]) == (10000, 52, 25)
     assert "anni_incompleti_gs" not in dati["assistito"]
+
+
+@pytest.mark.parametrize("settimane,ok", [(23, True), (18, True), (27, False), (17, False)])
+def test_settimane_dell_estratto_e_mesi(settimane, ok):
+    # 5 mesi = 21,67 settimane: è ammesso uno scarto sotto un mese (4,33 settimane).
+    c = caso()
+    c.periodi[1] = PeriodoAssicurativo("FPLD", date(2006, 1, 1), date(2022, 12, 31))
+    c.periodi.append(PeriodoAssicurativo("FPLD", date(2023, 1, 1), date(2023, 5, 31)))
+    c.periodi[2] = periodo("GS", 2023, 2025)
+    c.retribuzioni.append(AnnoRetributivo(anno=2023, imponibile=10000, aliquota=25, gestione="GS"))
+    next(r for r in c.retribuzioni if r.anno == 2023 and r.gestione is None).settimane = settimane
+    e = vecchiaia(c)
+    assert e.diritto and bool(e.importo) == ok
