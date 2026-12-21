@@ -49,7 +49,7 @@ def test_inflazione_predefinita(capsys):
     assert main(["calcola", str(ESEMPI / "sistema_misto.toml"), "--data-elaborazione", "2026-12-17"]) == 0
     uscita = capsys.readouterr().out
     assert "del 1,50% annuo" in uscita  # la riga del resoconto va a capo prima di "del"
-    assert "Importo lordo mensile (13 mensilità): 2.111,13 €" in uscita
+    assert "Importo lordo mensile (13 mensilità): 2.106,46 €" in uscita
 
 
 def test_inflazione_dalla_riga_di_comando(capsys):
@@ -60,4 +60,4 @@ def test_inflazione_dalla_riga_di_comando(capsys):
     ) == 0
     uscita = capsys.readouterr().out
     assert "del 3,00% annuo" in uscita
-    assert "Importo lordo mensile (13 mensilità): 2.132,64 €" in uscita
+    assert "Importo lordo mensile (13 mensilità): 2.127,81 €" in uscita

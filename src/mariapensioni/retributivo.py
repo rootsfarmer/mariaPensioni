@@ -8,7 +8,8 @@ La pensione retributiva di ogni quota è, in breve:
   prima della pensione, rivalutata con i coefficienti della quota A.
 - Quota B: anni dal 1993 al 1995 (misto) o fino al 2011 (chi aveva 18 anni al 1995);
   retribuzione media delle ultime 520 settimane (10 anni), rivalutata con i coefficienti
-  della quota B. Chi al 1992 aveva meno di 15 anni usa le retribuzioni dal 1993 in poi.
+  della quota B. Il dipendente che al 1992 aveva meno di 15 anni usa le ultime 260 settimane
+  più tutte quelle dal 1993 (art. 3, c. 1, D.Lgs. 503/1992; art. 3, c. 8, L. 297/1982).
 - Artigiani e commercianti: al posto delle retribuzioni ci sono i redditi d'impresa, e le
   medie si fanno su periodi più lunghi (quota A 520 settimane, quota B 780): i numeri
   stanno nella tabella `dati/aliquote.toml`.
@@ -196,10 +197,14 @@ def calcola_quote(
     else:
         settimane_media_a = normativa.settimane_media(caso.gestione, "A", Avvisi())
         media_a, usate_a = retribuzione_media(anni, settimane_media_a, "A", anno_d, normativa, ipotesi, avvisi)
-    # Quota B: ultime 520 settimane (autonomi 780), oppure tutto dal 1993 se meno di 15 anni al 1992.
+    # Quota B: ultime 520 settimane (autonomi 780). Con meno di 15 anni al 1992: 260 settimane più
+    # tutte quelle dal 1993. Autonomi e casse pubbliche: solo dal 1993, regola da verificare.
     if caso.settimane_al_1992 < SETTIMANE_15_ANNI:
         dal_1993 = [a for a in anni if a.anno >= 1993]
-        media_b, usate_b = retribuzione_media(dal_1993, None, "B", anno_d, normativa, ipotesi, avvisi)
+        volute_b, anni_b = None, dal_1993
+        if normativa.tipo_gestione(caso.gestione) == "dipendenti":
+            volute_b, anni_b = settimane_media_a + sum(a.settimane for a in dal_1993), anni
+        media_b, usate_b = retribuzione_media(anni_b, volute_b, "B", anno_d, normativa, ipotesi, avvisi)
     else:
         settimane_media_b = normativa.settimane_media(caso.gestione, "B", avvisi)
         media_b, usate_b = retribuzione_media(anni, settimane_media_b, "B", anno_d, normativa, ipotesi, avvisi)

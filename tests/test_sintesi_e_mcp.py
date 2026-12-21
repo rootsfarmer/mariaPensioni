@@ -19,7 +19,7 @@ def test_sintesi_compatta(capsys):
     completo = capsys.readouterr().out
     dati = json.loads(sintesi)
     vecchiaia = dati["esiti"][0]
-    assert vecchiaia["lordo_mensile_13"] == 2111.13
+    assert vecchiaia["lordo_mensile_13"] == 2106.46
     assert vecchiaia["decorrenza"] == "2029-01-01"
     assert dati["posizione"]["sistema"] == "misto"
     assert len(sintesi) < len(completo) / 3  # molti meno token del JSON completo
@@ -34,6 +34,6 @@ def test_server_mcp_anonimo_di_base():
     dati = json.loads(risultato)
     assert dati["anonimo"] is True
     assert "Esempio misto" not in risultato
-    assert dati["esiti"][0]["lordo_mensile_13"] == 2111.13
+    assert dati["esiti"][0]["lordo_mensile_13"] == 2106.46
     assert calcola_pensione("non_esiste.toml").startswith("Errore")
     assert "mariaPensioni" in calcola_pensione(MISTO, formato="testo", data_elaborazione="2026-12-17")

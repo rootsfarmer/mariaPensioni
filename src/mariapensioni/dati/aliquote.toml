@@ -9,7 +9,7 @@
 # Settimane per la retribuzione media delle quote A e B (chi ha contributi prima del 1996):
 # - media_quota_a: dipendenti 260 (ultimi 5 anni), autonomi 520 (ultimi 10 anni);
 # - media_quota_b: dipendenti 520 (ultimi 10 anni), autonomi 780 (ultimi 15 anni).
-#   Chi al 1992 aveva meno di 15 anni usa comunque tutte le retribuzioni dal 1993.
+#   Con meno di 15 anni al 1992: dipendenti 260 settimane più tutte quelle dal 1993; autonomi solo dal 1993 (da verificare).
 # Le voci elencate in "da_verificare" producono un avviso nel resoconto.
 #
 # tipo = "pubblici": casse dei dipendenti pubblici (CPDEL, CPS, CPI, CPUG). Le quote A e B si calcolano
