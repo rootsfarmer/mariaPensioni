@@ -449,6 +449,25 @@ def verifica_prestazione(
     calcolo = None
     quote = None
     importo_retributivo = None  # importo totale nel sistema misto/retributivo
+    # Un estratto pubblico incompleto non equivale a una carriera con stipendio zero.
+    # La verifica resta valida anche se il caso è passato attraverso il TOML.
+    if pubblica:
+        anni = {c.anno for c in caso.contributi_per_anno if c.gestione == caso.gestione}
+        pagati = {r.anno for r in caso.retribuzioni if r.imponibile > 0 and r.settimane > 0
+                  and r.gestione in (None, caso.gestione)}
+        if not pagati or anni - pagati:
+            esito.requisito_eta = str(periodo.eta[caso.sesso]) if periodo.eta else "qualsiasi"
+            esito.requisito_contributi, esito.requisito_settimane = _requisito_contributi(periodo, caso)
+            esito.fonte_requisiti = periodo.fonte
+            esito.note.append("Importo non calcolato. Completare retribuzioni e servizio utile alla misura.")
+            if caso.regole_contributivi_puri and moltiplicatore_soglia(caso, periodo) is not None:
+                esito.esito = "da verificare"
+                esito.note.append("Soglia di importo non verificabile.")
+            else:
+                esito.esito = "già maturato" if gia_maturato else "maturabile"
+                esito.data_maturazione = data_mat
+                esito.decorrenza = data_dec
+            return esito
     if caso.regole_contributivi_puri:
         calcolo = calcola_contributivo(caso, data_dec, normativa, ipotesi, avvisi_calcolo)
     else:

@@ -15,8 +15,8 @@ Come si conta, in breve:
   servizio militare, disoccupazione); per la disoccupazione decide la nota "O" dell'INPS:
   con la nota (NASpI, ASpI...) o senza (disoccupazione agricola, mobilità) vale per
   l'anticipata, ma non entra nei 35 anni di contribuzione effettiva;
-- la Gestione Separata e i dipendenti pubblici stanno in sezioni a parte dell'XML: si leggono e si
-  elencano tra le altre gestioni; per FPLD e Gestione Separata si ricavano anche i periodi per
+- una sola cassa pubblica civile può formare il caso se non ci sono gestioni private.
+  Per FPLD e Gestione Separata si ricavano anche i periodi per
   cumulo e totalizzazione (vedi periodi_estratto.py).
 
 Il codice fiscale e l'indirizzo NON vengono letti: non servono al calcolo.
@@ -25,11 +25,13 @@ Il codice fiscale e l'indirizzo NON vengono letti: non servono al calcolo.
 from __future__ import annotations
 
 import calendar
+import math
 import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from fractions import Fraction
 from pathlib import Path
 
 from .periodi_estratto import periodi_da_righe
@@ -52,10 +54,11 @@ NOMI_FONDI = {
     "PUBBLICI": "dipendenti pubblici, cassa non indicata",
 }
 
-# Parola nel campo GestioneOFondo della sezione dei dipendenti pubblici -> codice della cassa.
+# Nomi e sigle della cassa sono letti solo da GestioneOFondo.
 CASSE_PUBBLICHE = {"stato": "CTPS", "enti locali": "CPDEL", "sanitari": "CPS", "insegnanti": "CPI", "giudiziari": "CPUG"}
+SESSI = {"f": "F", "femmina": "F", "femminile": "F", "m": "M", "maschio": "M", "maschile": "M"}
 
-# Gestioni che il programma sa calcolare: una di queste diventa la gestione del caso.
+# Gestioni private che possono diventare la gestione principale.
 GESTIONI_CALCOLATE = ("FPLD", "ART", "COM")
 
 # Parole che, nella descrizione della riga, indicano contributi figurativi.
@@ -72,9 +75,9 @@ class RigaEstratto:
     al: date
     fondo: str  # FPLD, COM, ART, EXT...
     descrizione: str
-    settimane_diritto: float
-    settimane_calcolo: float
-    retribuzione: float  # euro
+    settimane_diritto: float | Fraction
+    settimane_calcolo: float | Fraction | None
+    retribuzione: float | None  # euro, se presente
     note: frozenset[str] = frozenset()  # codici delle note INPS della riga (es. "O")
 
     @property
@@ -208,52 +211,151 @@ def _righe_gestione_separata(radice: ET.Element) -> list[RigaEstratto]:
     return righe
 
 
-def _righe_pubblici(radice: ET.Element) -> list[RigaEstratto]:
-    """Dipendenti pubblici: servizio in anni, mesi e giorni (1 mese = 30 giorni), date gg/mm/aaaa."""
+def _elenco_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
+    """Per un caso privato conserva il riepilogo storico senza leggere gli imponibili pubblici."""
     righe = []
     for r in radice.iter("RigaContributiGestionePubblica"):
-        cassa = _testo(r, "GestioneOFondo").lower()
-        mesi = {
-            uso: int(_testo(r, f"AnniContribUtili{uso}", "0")) * 12 + int(_testo(r, f"MesiContribUtili{uso}", "0"))
-            + float(_testo(r, f"GiorniContribUtili{uso}", "0").replace(",", ".")) / 30
-            for uso in ("Diritto", "Misura")
-        }
+        try:
+            cassa = _testo(r, "GestioneOFondo").lower()
+            mesi = (int(_testo(r, "AnniContribUtiliDiritto", "0")) * 12
+                    + int(_testo(r, "MesiContribUtiliDiritto", "0"))
+                    + float(_testo(r, "GiorniContribUtiliDiritto", "0").replace(",", ".")) / 30)
+            if not math.isfinite(mesi) or mesi < 0:
+                raise ValueError
+            righe += _dividi_per_anno(RigaEstratto(
+                dal=datetime.strptime(_testo(r, "Dal"), "%d/%m/%Y").date(),
+                al=datetime.strptime(_testo(r, "Al"), "%d/%m/%Y").date(),
+                fondo=next((codice for parola, codice in CASSE_PUBBLICHE.items() if parola in cassa), "PUBBLICI"),
+                descrizione=_testo(r, "TipoDiContribuzione"),
+                settimane_diritto=mesi * SETTIMANE_ANNO / 12,
+                settimane_calcolo=0.0,
+                retribuzione=0.0,  # non serve: queste righe non entrano nel calcolo dell'importo
+            ), solo_elenco=True)
+        except (ValueError, OverflowError):
+            note.append("Periodo pubblico non conteggiato nel riepilogo. Verificare date e servizio.")
+    return righe
+
+
+def _cassa_pubblica(r: ET.Element) -> str:
+    fondo = " ".join(_testo(r, "GestioneOFondo").lower().split())
+    tipo = _testo(r, "TipoDiContribuzione").lower()
+    if tipo.startswith(("serv. milit.", "servizio militare")):
+        tipo = ""  # la leva del civile non identifica il comparto
+    descrizione = " ".join((fondo, tipo,
+                            _testo(r, "Qualifica").lower(), _testo(r, "Comparto").lower()))
+    escluse = ("servizio di istituto con percezione dell", "impiego operativo di campagna",
+               "imbarco su mezzi di superficie", "servizio a bordo di navi militari")
+    speciale = any(" ".join(_testo(m, "Descrizione").lower().split()).startswith(escluse)
+                   for m in r.iter("Maggiorazione"))
+    if speciale or re.search(r"\b(militar\w*|polizi\w*|carabinier\w*|forze armate|guardia di finanza|"
+                 r"esercito|marina militare|aeronautica|forze dell.ordine)\b", descrizione):
+        raise ValueError("Militari e polizia esclusi: il programma tratta solo il personale civile.")
+    if not fondo:
+        return ""
+    # Accetta anche le sigle puntate, ad esempio C.P.D.E.L.
+    fondo = fondo.replace(".", "")
+    casse = {codice for parola, codice in CASSE_PUBBLICHE.items()
+             if re.search(rf"\b(?:{parola}|{codice.lower()})\b", fondo)}
+    if len(casse) != 1:
+        raise ValueError("Cassa del dipendente pubblico sconosciuta o ambigua in GestioneOFondo. Nessun importo.")
+    return casse.pop()
+
+
+def _servizio_pubblico(r: ET.Element, uso: str) -> Fraction | None:
+    """Conserva i giorni, anche frazionari, fino alla conversione finale in settimane."""
+    campi = [_testo(r, f"{unita}ContribUtili{uso}") for unita in ("Anni", "Mesi", "Giorni")]
+    if not any(campi):
+        return None
+    anni, mesi, giorni = (v.replace(",", ".") or "0" for v in campi)
+    if not (anni.isdecimal() and mesi.isdecimal() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", giorni)):
+        raise ValueError(f"Servizio pubblico non valido per {uso}: controllare anni, mesi e giorni.")
+    return (int(anni) * 360 + int(mesi) * 30 + Fraction(giorni)) * SETTIMANE_ANNO / 360
+
+
+def _euro_pubblici(testo: str) -> float | None:
+    if testo in ("", "-"):
+        return None
+    if "," in testo and re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d+", testo):
+        testo = testo.replace(".", "")
+    if not re.fullmatch(r"\d+(?:[.,]\d+)?", testo):
+        raise ValueError("Retribuzione pubblica non valida: controllare il valore in euro.")
+    valore = float(testo.replace(",", "."))
+    if not math.isfinite(valore):
+        raise ValueError("Retribuzione pubblica fuori intervallo.")
+    return valore
+
+
+def _righe_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
+    elementi = [(r, _cassa_pubblica(r)) for r in radice.iter("RigaContributiGestionePubblica")]
+    if not elementi:
+        return []
+    casse = {c for _, c in elementi if c}
+    if not casse:
+        raise ValueError("Cassa del dipendente pubblico sconosciuta: manca GestioneOFondo. Nessun importo.")
+    if len(casse) > 1:
+        raise ValueError("Più casse pubbliche nello stesso estratto. Nessun importo.")
+    cassa = casse.pop()
+    if any(not c for _, c in elementi):
+        note.append(f"GestioneOFondo assente in alcune righe. Attribuzione a {cassa} da verificare.")
+    righe = []
+    for r, _ in elementi:
+        try:
+            dal, al = (datetime.strptime(_testo(r, campo), "%d/%m/%Y").date() for campo in ("Dal", "Al"))
+        except ValueError as errore:
+            raise ValueError("Data del servizio pubblico mancante o non valida (Dal/Al, gg/mm/aaaa).") from errore
+        if al < dal:
+            raise ValueError("Servizio pubblico con date invertite: controllare Dal e Al.")
+        diritto = _servizio_pubblico(r, "Diritto")
+        if diritto is None:
+            raise ValueError("Manca il servizio utile al diritto del dipendente pubblico.")
+        imponibile = ""
+        for campo in ("RetribuzioneAiFiniPensionistici", "RetribuzionePensionabile",
+                      "ImponibilePensionistico", "RetribuzioneImponibile", "RetribuzioneEuro", "Retribuzione"):
+            imponibile = _testo(r, campo)
+            if imponibile:
+                break
         righe += _dividi_per_anno(RigaEstratto(
-            dal=datetime.strptime(_testo(r, "Dal"), "%d/%m/%Y").date(),
-            al=datetime.strptime(_testo(r, "Al"), "%d/%m/%Y").date(),
-            fondo=next((codice for parola, codice in CASSE_PUBBLICHE.items() if parola in cassa), "PUBBLICI"),
+            dal=dal, al=al, fondo=cassa,
             descrizione=_testo(r, "TipoDiContribuzione"),
-            settimane_diritto=mesi["Diritto"] * SETTIMANE_ANNO / 12,
-            settimane_calcolo=mesi["Misura"] * SETTIMANE_ANNO / 12,
-            retribuzione=0.0,  # non serve: queste righe non entrano nel calcolo dell'importo
+            settimane_diritto=diritto,
+            settimane_calcolo=_servizio_pubblico(r, "Misura"),
+            retribuzione=_euro_pubblici(imponibile),
         ))
     return righe
 
 
-def _dividi_per_anno(riga: RigaEstratto) -> list[RigaEstratto]:
+def _mesi_calendario(dal: date, al: date) -> Fraction:
+    """Peso per ripartire il servizio: un anno intero vale 12 mesi anche se bisestile."""
+    mesi = (al.year - dal.year) * 12 + al.month - dal.month
+    return mesi + Fraction(al.day, calendar.monthrange(al.year, al.month)[1]) - Fraction(
+        dal.day - 1, calendar.monthrange(dal.year, dal.month)[1])
+
+
+def _dividi_per_anno(riga: RigaEstratto, *, solo_elenco: bool = False) -> list[RigaEstratto]:
     """Una riga a cavallo di più anni (es. dal 01/11/1990 al 30/04/1991) si divide per anno,
-    in proporzione ai giorni: altrimenti tutte le settimane finirebbero nell'anno di inizio
-    e il tetto di 52 settimane l'anno le taglierebbe."""
+    in proporzione ai giorni o, per il servizio pubblico, ai mesi di calendario."""
     if riga.dal.year == riga.al.year:
         return [riga]
-    giorni_totali = (riga.al - riga.dal).days + 1
+    pubblica = not solo_elenco and riga.fondo in CASSE_PUBBLICHE.values()
+    durata = _mesi_calendario(riga.dal, riga.al) if pubblica else (riga.al - riga.dal).days + 1
     pezzi = []
     for anno in range(riga.dal.year, riga.al.year + 1):
         dal = max(riga.dal, date(anno, 1, 1))
         al = min(riga.al, date(anno, 12, 31))
-        quota = ((al - dal).days + 1) / giorni_totali
+        quota = (_mesi_calendario(dal, al) if pubblica else (al - dal).days + 1) / durata
         pezzi.append(replace(
             riga, dal=dal, al=al,
             settimane_diritto=riga.settimane_diritto * quota,
-            settimane_calcolo=riga.settimane_calcolo * quota,
-            retribuzione=round(riga.retribuzione * quota, 2),
+            settimane_calcolo=riga.settimane_calcolo * quota if riga.settimane_calcolo is not None else None,
+            # Un importo pubblico pluriennale non individua le singole retribuzioni annue.
+            retribuzione=None if pubblica else round(riga.retribuzione * quota, 2),
         ))
     return pezzi
 
 
 def _settimane_per_anno(righe: list[RigaEstratto], campo: str) -> dict[int, float]:
     """Somma delle settimane per anno, al massimo 52 (le righe possono sovrapporsi)."""
-    per_anno: dict[int, float] = defaultdict(float)
+    per_anno: dict[int, float] = defaultdict(int if righe and isinstance(righe[0].settimane_diritto, Fraction) else float)
     for r in righe:
         per_anno[r.dal.year] += getattr(r, campo)
     return {anno: min(s, SETTIMANE_ANNO) for anno, s in per_anno.items()}
@@ -264,19 +366,20 @@ def _settimane_per_anno(righe: list[RigaEstratto], campo: str) -> dict[int, floa
 ORDINE_TIPI = (None, "disoccupazione", "altra_disoccupazione", "malattia", "altra")
 
 
-def _ripartizione_annua(righe: list[RigaEstratto]) -> dict[str, float]:
+def _ripartizione_annua(righe: list[RigaEstratto], pubblica: bool = False) -> dict[str, float]:
     """Settimane utili al diritto per tipo, con il tetto di 52 settimane in ogni anno.
 
     Esempio: in un anno 52 settimane di lavoro e 30 di disoccupazione agricola sovrapposte
     valgono 52 settimane, tutte effettive (la disoccupazione non aggiunge nulla).
     Restituisce {"totali": ..., "disoccupazione": ..., "altra_disoccupazione": ..., ...}.
     """
-    per_anno: dict[int, dict] = defaultdict(lambda: defaultdict(float))
+    zero = int if pubblica else float
+    per_anno: dict[int, dict] = defaultdict(lambda: defaultdict(zero))
     for r in righe:
         per_anno[r.dal.year][r.tipo_figurativa] += r.settimane_diritto
-    risultato: dict[str, float] = defaultdict(float)
+    risultato: dict[str, float] = defaultdict(zero)
     for tipi in per_anno.values():
-        spazio = float(SETTIMANE_ANNO)
+        spazio = zero(SETTIMANE_ANNO)
         for tipo in ORDINE_TIPI:
             preso = min(tipi.get(tipo, 0.0), spazio)
             spazio -= preso
@@ -295,18 +398,21 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     I dati hanno la stessa forma del file TOML: {"assistito": {...}, "retribuzioni": [...]}.
     """
     # Un file rovinato o incompleto deve dare un messaggio chiaro, non un errore di Python.
+    note: list[str] = []
     try:
         radice = ET.parse(percorso).getroot()
         anagrafica = radice.find("DatiAnagrafici")
         sesso_testo = _testo(anagrafica, "Sesso").lower()
         emissione = _data(radice.find("Aggiornamento/DataEmissioneEstratto"))
         senza_data = _togli_righe_senza_data(radice)
-        righe = leggi_righe(radice) + _righe_gestione_separata(radice) + _righe_pubblici(radice)
+        generali = leggi_righe(radice)
+        privato = any(r.fondo in GESTIONI_CALCOLATE for r in generali)
+        pubblici = _elenco_pubblici(radice, note) if privato else _righe_pubblici(radice, note)
+        righe = generali + _righe_gestione_separata(radice) + pubblici
     except ET.ParseError as errore:
         raise ValueError(f"il file non è un XML valido ({errore}). Riscaricarlo dal sito INPS.") from errore
     except (AttributeError, TypeError) as errore:
         raise ValueError("l'estratto è incompleto: manca una data in una riga dei contributi.") from errore
-    note: list[str] = []
     if senza_data:
         note.append("Righe dell'estratto senza data, NON contate: " + "; ".join(senza_data)
                     + ". Controllarle sull'estratto e aggiungerle a mano.")
@@ -318,61 +424,88 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     for r in righe:
         if r.fondo in GESTIONI_CALCOLATE:
             settimane_fondo[r.fondo] += r.settimane_diritto
+    if not settimane_fondo and pubblici:
+        if len(righe) != len(pubblici) or radice.find(".//RigaParasubordinati") is not None:
+            raise ValueError("Più gestioni insieme alla cassa pubblica. Verificare i periodi separatamente. Nessun importo.")
+        if not any(r.settimane_diritto for r in pubblici):
+            raise ValueError("Nessun servizio pubblico utile al diritto indicato.")
+        settimane_fondo[pubblici[0].fondo] = sum(r.settimane_diritto for r in pubblici)
     if not settimane_fondo:
         raise ValueError(
             "Nell'estratto non ci sono contributi da lavoro dipendente (FPLD), da artigiano (ART) "
-            "o da commerciante (COM)."
-            + (" Ci sono contributi da dipendente pubblico: scrivere il caso a mano, vedi esempi/enti_locali.toml."
-               if any(r.fondo == "PUBBLICI" or r.fondo in CASSE_PUBBLICHE.values() for r in righe) else "")
+            "o da commerciante (COM), né servizi pubblici utilizzabili."
         )
     principale = max(settimane_fondo, key=settimane_fondo.get)
-    # Il nome "fpld" resta per brevità: sono le righe della gestione principale.
-    fpld = [r for r in righe if r.fondo == principale]
+    pubblica = principale in CASSE_PUBBLICHE.values()
+    converti = float if pubblica else _arrotonda
+    principali = [r for r in righe if r.fondo == principale]
     altre = [r for r in righe if r.fondo != principale]
 
     # Settimane utili al diritto, con il tetto di 52 l'anno, divise per tipo.
-    ripartizione = _ripartizione_annua(fpld)
-    diritto = _settimane_per_anno(fpld, "settimane_diritto")
+    ripartizione = _ripartizione_annua(principali, pubblica)
+    diritto = _settimane_per_anno(principali, "settimane_diritto")
     totali = ripartizione["totali"]
     figurative = ripartizione
     tutte_figurative = totali - ripartizione["effettive"]
 
     # Retribuzioni e settimane per il calcolo, anno per anno.
     retribuzioni_anno: dict[int, float] = defaultdict(float)
-    for r in fpld:
+    incompleti = set()
+    for r in principali:
+        if pubblica and (not r.retribuzione or not r.settimane_calcolo):
+            incompleti.add(r.dal.year)
+            continue
         retribuzioni_anno[r.dal.year] += r.retribuzione
-    calcolo = _settimane_per_anno(fpld, "settimane_calcolo")
+    calcolo = _settimane_per_anno([r for r in principali if r.dal.year not in incompleti], "settimane_calcolo")
     retribuzioni = [
-        {"anno": anno, "imponibile": round(retribuzioni_anno[anno], 2), "settimane": _arrotonda(calcolo.get(anno, 0))}
+        {"anno": anno, "imponibile": round(retribuzioni_anno[anno], 2), "settimane": converti(calcolo.get(anno, 0))}
         for anno in sorted(retribuzioni_anno)
-        if retribuzioni_anno[anno] > 0
+        if retribuzioni_anno[anno] > 0 and anno not in incompleti
     ]
 
     assistito = {
         "nome": f"{_testo(anagrafica, 'Cognome')} {_testo(anagrafica, 'Nome')}".strip() or "Assistito",
-        "sesso": "F" if sesso_testo.startswith("f") else "M",
+        "sesso": SESSI.get(sesso_testo) if pubblica else ("F" if sesso_testo.startswith("f") else "M"),
         "data_nascita": _data(anagrafica.find("DataNascita")) if anagrafica is not None else None,
         "gestione": principale,
-        "data_riferimento": emissione or max(r.al for r in fpld),
+        "data_riferimento": emissione if pubblica else emissione or max(r.al for r in principali),
         # Il primo contributo in QUALSIASI gestione decide se la posizione è contributiva pura
         # (L. 335/1995): chi ha contributi da commerciante prima del 1996 non lo è.
         # I periodi esteri (EXT) restano fuori: contano solo con le convenzioni internazionali.
         "primo_contributo": min(
-            r.dal for r in righe if r.fondo == principale or (r.settimane_diritto > 0 and r.fondo != "EXT")
+            r.dal for r in righe if (not pubblica and r.fondo == principale)
+            or (r.settimane_diritto > 0 and r.fondo != "EXT")
         ),
-        "settimane_totali": _arrotonda(totali),
-        "settimane_figurative": _arrotonda(tutte_figurative),
-        "settimane_figurative_disoccupazione": _arrotonda(figurative["disoccupazione"]),
-        "settimane_figurative_altra_disoccupazione": _arrotonda(figurative["altra_disoccupazione"]),
-        "settimane_figurative_malattia": _arrotonda(figurative["malattia"]),
+        "settimane_totali": converti(totali),
+        "settimane_figurative": converti(tutte_figurative),
+        "settimane_figurative_disoccupazione": converti(figurative["disoccupazione"]),
+        "settimane_figurative_altra_disoccupazione": converti(figurative["altra_disoccupazione"]),
+        "settimane_figurative_malattia": converti(figurative["malattia"]),
         # Dall'estratto non si sa se lavora ancora: si ipotizza che non versi più contributi.
         "settimane_annue_future": 0.0,
     }
-    # Solo per chi ha contributi prima del 1996: settimane ai tre spartiacque.
-    if assistito["primo_contributo"].year < 1996:
-        assistito["settimane_al_1992"] = _arrotonda(sum(s for a, s in diritto.items() if a <= 1992))
-        assistito["settimane_al_1995"] = _arrotonda(sum(s for a, s in diritto.items() if a <= 1995))
-        assistito["settimane_al_2011"] = _arrotonda(sum(s for a, s in diritto.items() if a <= 2011))
+    for campo in ("sesso", "data_nascita", "data_riferimento"):
+        if pubblica and assistito[campo] is None:
+            note.append(f"Campo {campo} mancante o non riconosciuto. Completarlo nel TOML prima del calcolo.")
+    if pubblica or assistito["primo_contributo"].year < 1996:
+        for anno in ((1992, 1994, 1995, 2011) if pubblica else (1992, 1995, 2011)):
+            assistito[f"settimane_al_{anno}"] = converti(sum(s for a, s in diritto.items() if a <= anno))
+    if pubblica:
+        # La base dell'ultimo giorno non si ricava dall'imponibile dell'anno.
+        ultima = _euro_pubblici(_testo(radice, ".//GestionePubblica/UltimaRetribuzioneAnnua"))
+        assistito["ultima_retribuzione_annua"] = ultima or None
+        if not ultima:
+            note.append("Manca ultima_retribuzione_annua, base annua dell'ultimo giorno di servizio. "
+                        "Per la quota A completarla a mano, senza usare l'ultimo imponibile come sostituto.")
+        note.append("Le voci accessorie non sono determinate dall'importazione. Verificarle prima del calcolo, "
+                    "senza aggiungere importi già compresi nell'imponibile.")
+        if principale == "CTPS":
+            note.append("CTPS: confermare che si tratti di personale civile. Militari e polizia sono esclusi.")
+        if emissione and any(r.al > emissione for r in pubblici):
+            raise ValueError("Il servizio pubblico termina dopo la data di emissione dell'estratto.")
+        if incompleti:
+            note.append("Retribuzione o servizio utile alla misura assente, nullo o non distinto per anno. "
+                        "Completare le retribuzioni per gli anni " + ", ".join(map(str, sorted(incompleti))) + ".")
 
     # Altre gestioni: elencate, non sommate.
     if altre:
@@ -381,7 +514,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
             per_fondo[r.fondo].append(r)
         elenco = []
         for fondo, righe_fondo in per_fondo.items():
-            settimane = sum(_settimane_per_anno(righe_fondo, "settimane_diritto").values())
+            settimane = float(sum(_settimane_per_anno(righe_fondo, "settimane_diritto").values()))
             dal = min(r.dal for r in righe_fondo).year
             al = max(r.al for r in righe_fondo).year
             elenco.append(f"{NOMI_FONDI.get(fondo, fondo)}: {settimane:.0f} settimane ({dal}-{al})")
@@ -392,7 +525,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         )
     else:
         assistito["altre_gestioni"] = []
-    if assistito["primo_contributo"] < min(r.dal for r in fpld):
+    if assistito["primo_contributo"] < min(r.dal for r in principali):
         note.append(
             f"Primo contributo ({assistito['primo_contributo'].strftime('%d/%m/%Y')}) in un'altra gestione: "
             "la posizione non è contributiva pura anche se nella gestione principale si è iniziato più tardi."
@@ -420,7 +553,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
             "(270 giornate = 52 settimane, massimo 52 l'anno). Sostituire i totali con le settimane "
             "certificate nell'ECOCERT."
         )
-    senza_retribuzione = sum(r.settimane_calcolo for r in fpld if r.retribuzione == 0)
+    senza_retribuzione = 0 if pubblica else sum(r.settimane_calcolo for r in principali if r.retribuzione == 0)
     if senza_retribuzione > 0:
         note.append(
             f"{senza_retribuzione:.0f} settimane hanno nell'estratto la retribuzione mancante (es. agricoli "
@@ -433,14 +566,14 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         "retribuzione_annua_futura e settimane_annue_future (es. 52)."
     )
     note.append("Dati da completare a mano se servono: figli, servizio militare, data di cessazione.")
-    return {"assistito": assistito, "retribuzioni": retribuzioni, "contributi": _contributi_per_anno(righe),
+    return {"assistito": assistito, "retribuzioni": retribuzioni, "contributi": _contributi_per_anno(righe, pubblica),
             "periodi": periodi}, note
 
 
-def _contributi_per_anno(righe: list[RigaEstratto]) -> list[dict]:
+def _contributi_per_anno(righe: list[RigaEstratto], pubblica: bool = False) -> list[dict]:
     """Settimane per anno e per gestione, al massimo 52 per gestione: prima il lavoro,
     poi le figurative. Servono solo ai grafici della situazione contributiva."""
-    somme: dict[tuple[int, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    somme: dict[tuple[int, str], dict[str, float]] = defaultdict(lambda: defaultdict(int if pubblica else float))
     for r in righe:
         tipo = "figurative" if r.tipo_figurativa else "effettive"
         somme[(r.dal.year, r.fondo)][tipo] += r.settimane_diritto
@@ -449,8 +582,9 @@ def _contributi_per_anno(righe: list[RigaEstratto]) -> list[dict]:
         effettive = min(s["effettive"], SETTIMANE_ANNO)
         figurative = min(s["figurative"], SETTIMANE_ANNO - effettive)
         if effettive + figurative > 0:
+            converti = float if pubblica else _arrotonda
             risultato.append({"anno": anno, "gestione": fondo,
-                              "effettive": _arrotonda(effettive), "figurative": _arrotonda(figurative)})
+                              "effettive": converti(effettive), "figurative": converti(figurative)})
     return risultato
 
 

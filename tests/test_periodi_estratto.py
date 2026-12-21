@@ -119,8 +119,12 @@ def test_dipendenti_pubblici_segnalati(estratto):
 
 
 def test_solo_pubblici_messaggio_chiaro(estratto):
-    with pytest.raises(ValueError, match="dipendente pubblico"):
-        caso_da_estratto(estratto(pubblici=pubblico("01/01/1985", "31/12/1994", 10, "Cassa Pensione Dipendenti Enti Locali")))
+    dati, note = caso_da_estratto(estratto(pubblici=pubblico(
+        "01/01/1985", "31/12/1994", 10, "Cassa Pensione Dipendenti Enti Locali")))
+    assert dati["assistito"]["gestione"] == "CPDEL"
+    assert dati["assistito"]["settimane_al_1994"] == 520
+    assert not dati["retribuzioni"]
+    assert any("misura" in nota for nota in note)
 
 
 def test_solo_fpld_nessun_periodo(estratto):

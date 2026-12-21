@@ -41,6 +41,9 @@ def leggi_caso(percorso: str | Path) -> Caso:
 
 def caso_da_dizionario(dati: dict) -> Caso:
     assistito = dict(dati.get("assistito", {}))
+    for campo in ("sesso", "data_nascita", "data_riferimento"):
+        if not assistito.get(campo):
+            raise ValueError(f"Manca {campo}. Completare il caso TOML prima del calcolo.")
     sconosciuti = set(assistito) - _CAMPI_CASO
     if sconosciuti:
         raise ValueError(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}")

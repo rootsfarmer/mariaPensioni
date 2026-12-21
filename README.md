@@ -34,7 +34,8 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
 - Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
   totalizzazione per FPLD e Gestione Separata, senza stimare gli importi; le altre gestioni sono da verificare.
-  Con l'estratto XML i periodi si ricavano da soli; i contributi da dipendente pubblico vengono segnalati.
+  Con l'estratto XML i periodi si ricavano da soli. In una carriera mista con lavoro privato
+  i contributi da dipendente pubblico sono elencati a parte.
 - Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
   di 4 mesi per figlio oppure coefficiente di trasformazione di un'età superiore.
 - Segnala quando l'importo è sotto il trattamento minimo, per verificare l'integrazione al
@@ -108,6 +109,22 @@ Il caso si descrive in un file di testo: vedi i modelli commentati nella cartell
 In alternativa si parte dall'estratto conto contributivo in XML scaricato dal sito INPS:
 `importa` crea il file del caso, da controllare e completare (figli, servizio militare, lavoro futuro).
 Gli estratti dei propri assistiti vanno tenuti fuori dalla cartella del progetto.
+
+### Estratti XML di dipendenti pubblici
+
+Per una sola cassa civile (CPDEL, CPS, CPI, CPUG o CTPS) il programma legge
+`GestioneOFondo` e distingue i periodi utili al diritto da quelli utili alla misura.
+Conserva anche i giorni frazionari. Quando un periodo attraversa più anni,
+ripartisce il servizio in proporzione ai mesi di calendario, incluse le frazioni di mese.
+Controllare la ripartizione se il servizio è discontinuo.
+
+Se mancano dati, usare `importa` e completare il TOML seguendo le note iniziali e gli esempi
+[enti locali](esempi/enti_locali.toml) e [Stato](esempi/stato.toml).
+L'imponibile di più anni non viene diviso in stipendi presunti. Per la quota A verificare
+la base annua dell'ultimo giorno di servizio e le voci accessorie. Se mancano gli imponibili
+necessari il programma lascia l'importo vuoto e segnala le soglie che non può verificare.
+Per CTPS controllare che il personale sia civile. Militari, polizia e casi con più casse
+pubbliche o cassa sconosciuta richiedono una verifica separata.
 
 ## Come è fatto
 
