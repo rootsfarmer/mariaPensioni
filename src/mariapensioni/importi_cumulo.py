@@ -1,0 +1,92 @@
+"""Quote in cumulo FPLD e Gestione Separata (circolare INPS 140/2017, §3)."""
+
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date
+from math import ceil, isclose, isfinite
+
+from .avvisi import Avvisi
+from .contributivo import calcola_contributivo
+from .diritto import importo_misto
+from .import_estratto import SETTIMANE_ANNO
+from .modelli import AnnoRetributivo, Caso, INIZIO_CONTRIBUTIVO, Ipotesi
+from .normativa import Normativa
+
+
+@dataclass(frozen=True)
+class ImportoCumulo:
+    quota_fpld_annua: float
+    sistema_fpld: str
+    quota_gs_annua: float
+    sistema_gs: str
+    lordo_annuo: float
+    lordo_mensile_13: float
+    avvisi: tuple[str, ...]
+
+
+def _positivo(x):
+    return type(x) in (float, int) and isfinite(x) and x > 0
+
+
+def _posizione(caso: Caso, gestione: str, mesi: set[int], righe: list[AnnoRetributivo]) -> Caso:
+    # I mesi comuni alle due gestioni restano in entrambe le quote.
+    attesi = Counter(m // 12 for m in mesi)
+    settimane = Counter()
+    proprie = [r for r in righe if r.gestione == gestione]
+    for r in proprie:
+        if r.anno not in attesi:
+            raise ValueError(f"{gestione} {r.anno}: retribuzione senza periodo corrispondente.")
+        if not _positivo(r.imponibile) or not _positivo(r.settimane):
+            raise ValueError(f"{gestione} {r.anno}: retribuzione o settimane mancanti o non valide.")
+        if gestione == "GS" or r.aliquota is not None:
+            if not _positivo(r.aliquota) or r.aliquota > 100:
+                raise ValueError(f"{gestione} {r.anno}: indicare l'aliquota di computo in percentuale.")
+        settimane[r.anno] += r.settimane
+    for anno, numero in sorted(attesi.items()):
+        if anno not in settimane:
+            raise ValueError(f"{gestione}: manca la retribuzione del {anno}.")
+        previste = numero * SETTIMANE_ANNO / 12
+        if not int(previste) <= settimane[anno] <= ceil(previste) and not isclose(settimane[anno], previste):
+            raise ValueError(f"{gestione} {anno}: settimane non coerenti con i mesi dichiarati.")
+
+    def fino(anno):
+        return sum(n for a, n in attesi.items() if a <= anno) * SETTIMANE_ANNO / 12
+
+    anno, mese = divmod(min(mesi), 12)
+    return Caso(sesso=caso.sesso, data_nascita=caso.data_nascita, gestione=gestione,
+                data_riferimento=caso.data_riferimento, primo_contributo=date(anno, mese + 1, 1),
+                settimane_totali=len(mesi) * SETTIMANE_ANNO / 12, settimane_al_1992=fino(1992),
+                settimane_al_1995=fino(1995), settimane_al_2011=fino(2011),
+                retribuzioni=proprie, settimane_annue_future=0)
+
+
+def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, set[int]],
+                    decorrenza: date, normativa: Normativa, ipotesi: Ipotesi) -> ImportoCumulo:
+    if caso.contributivo_integrale:
+        raise ValueError("Verificare l'opzione contributiva o il computo già indicato.")
+    if any(p.al >= decorrenza or p.dal < caso.data_nascita for p in caso.periodi):
+        raise ValueError("Verificare i periodi rispetto a nascita e decorrenza.")
+    if min(mesi["GS"]) // 12 < INIZIO_CONTRIBUTIVO.year:
+        raise ValueError("GS prima del 1996: riscatti non gestiti nel calcolo in cumulo.")
+    if caso.anni_incompleti_cumulo:
+        raise ValueError("Completare retribuzioni e settimane delle righe incomplete per gli anni "
+                         + ", ".join(map(str, sorted(set(caso.anni_incompleti_cumulo)))) + ".")
+    # Senza GS ante 1996 l'anzianità complessiva a quella data è tutta nel FPLD.
+    f = _posizione(caso, "FPLD", mesi["FPLD"], righe)
+    g = _posizione(caso, "GS", mesi["GS"], righe)
+    avvisi = Avvisi()
+    avvisi.aggiungi("Stima su periodi mensili. L'integrazione al minimo non è inclusa.")
+    if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
+        avvisi.aggiungi("La stima in cumulo usa solo i contributi già presenti. Esclusi i versamenti futuri.")
+    if f.contributivo_puro:
+        fpld = calcola_contributivo(f, decorrenza, normativa, ipotesi, avvisi).importo_annuo
+    else:
+        _, contributiva, quote = importo_misto(f, decorrenza, normativa, ipotesi, avvisi)
+        if not quote or any(q.settimane and not q.settimane_media for q in quote):
+            raise ValueError("Retribuzioni FPLD insufficienti per le quote A e B.")
+        fpld = sum(q.importo_annuo for q in quote) + contributiva.importo_annuo
+    gs = calcola_contributivo(g, decorrenza, normativa, ipotesi, avvisi).importo_annuo
+    totale = fpld + gs
+    if not isfinite(totale) or min(fpld, gs) <= 0:
+        raise ValueError("Verificare gli imponibili e le aliquote delle due gestioni.")
+    return ImportoCumulo(fpld, f.sistema, gs, g.sistema, totale, totale / 13, tuple(avvisi))

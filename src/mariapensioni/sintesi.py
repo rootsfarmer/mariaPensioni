@@ -8,6 +8,7 @@ usa il programma spende pochi token. Per i dettagli resta il JSON completo.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 
 from . import __version__
 from .simulazione import Risultato
@@ -56,6 +57,11 @@ def _esiti_cumulo(r: Risultato) -> list[dict]:
                 voce["note"] = list(e.note)
             voce["norma"] = e.norma
             voce["fonti"] = list(e.fonti)
+            if e.importo:
+                voce["importo"] = {k: round(v, 2) if isinstance(v, float) else v
+                                   for k, v in asdict(e.importo).items()}
+            elif e.motivo_senza_importo:
+                voce["motivo_senza_importo"] = e.motivo_senza_importo
         esiti.append(voce)
     return esiti
 

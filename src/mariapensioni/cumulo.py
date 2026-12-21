@@ -1,4 +1,4 @@
-"""Diritto in cumulo e totalizzazione, senza calcolare gli importi.
+"""Diritto in cumulo e totalizzazione. Importi solo per il cumulo FPLD e GS.
 
 Il calcolo usa periodi mensili espliciti e copre solo FPLD e Gestione Separata.
 Le regole sono lette da ``dati/cumulo.toml``; i casi fuori perimetro si fermano
@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import calendar
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
-from .modelli import Caso, PeriodoAssicurativo
+from .modelli import Caso, Ipotesi, PeriodoAssicurativo
+from .importi_cumulo import ImportoCumulo, calcola_importo
 from .normativa import Durata, Normativa
 
 GESTIONI_SUPPORTATE = {"FPLD", "GS"}
@@ -22,7 +23,7 @@ GESTIONI_SUPPORTATE = {"FPLD", "GS"}
 
 @dataclass(frozen=True)
 class EsitoCumulo:
-    """Esito di diritto privo di importi pensionistici."""
+    """L'eventuale stima non modifica l'esito di diritto."""
 
     codice: str
     nome: str
@@ -36,6 +37,8 @@ class EsitoCumulo:
     norma: str
     fonti: tuple[str, ...]
     note: tuple[str, ...] = ()
+    importo: ImportoCumulo | None = None
+    motivo_senza_importo: str | None = None
 
 
 def _normalizza_gestione(valore: str) -> str:
@@ -184,7 +187,37 @@ def _esiti_da_verificare(
     return esiti
 
 
-def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumulo]:
+def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
+                  ipotesi: Ipotesi | None = None) -> list[EsitoCumulo]:
+    esiti = _diritto(caso, normativa, domanda)
+    ipotesi = ipotesi or Ipotesi(data_elaborazione=domanda)
+    for indice, esito in enumerate(esiti):
+        if not (esito.codice.startswith("cumulo_") and esito.diritto and esito.decorrenza):
+            continue
+        try:
+            periodi = {g: [p for p in caso.periodi if _normalizza_gestione(p.gestione) == g]
+                       for g in GESTIONI_SUPPORTATE}
+            mesi = {g: _insiemi_mesi(elenco) for g, elenco in periodi.items()}
+            if any(doppi for _, _, doppi in mesi.values()):
+                raise ValueError("Verificare i periodi sovrapposti nella stessa gestione.")
+            if _normalizza_gestione(caso.gestione) not in GESTIONI_SUPPORTATE or any(
+                _normalizza_gestione(c.gestione) not in GESTIONI_SUPPORTATE for c in caso.contributi_per_anno
+            ):
+                raise ValueError("Sono presenti gestioni diverse da FPLD e GS.")
+            righe = [replace(r, gestione=_normalizza_gestione(r.gestione or caso.gestione))
+                     for r in caso.retribuzioni]
+            if any(r.gestione not in GESTIONI_SUPPORTATE for r in righe):
+                raise ValueError("Retribuzioni di una gestione diversa da FPLD e GS.")
+            importo = calcola_importo(caso, righe, {g: m[0] for g, m in mesi.items()},
+                                      esito.decorrenza, normativa, ipotesi)
+        except ValueError as errore:
+            esiti[indice] = replace(esito, motivo_senza_importo=str(errore))
+        else:
+            esiti[indice] = replace(esito, importo=importo)
+    return esiti
+
+
+def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumulo]:
     """Calcola il solo diritto 2026 se il caso contiene periodi espliciti.
 
     Per le finestre, la domanda è la data di elaborazione del caso. La maturazione

@@ -172,7 +172,7 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
             )
         else:
             testo = (
-                "Il diritto in cumulo e totalizzazione è nella sezione dedicata, senza importi: controllare "
+                "La sezione dedicata mostra il diritto e, per il solo cumulo, la stima se disponibile. Controllare "
                 "che i periodi comprendano tutte le gestioni e che malattia e disoccupazione siano indicate."
             )
         v.append(Verifica(

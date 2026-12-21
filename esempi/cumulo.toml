@@ -1,4 +1,4 @@
-# Caso inventato: periodi mensili FPLD e Gestione Separata, senza importi pensionistici.
+# Caso inventato con stima del cumulo FPLD e Gestione Separata.
 # Esempio destinato alla versione 0.5; i dati anagrafici e contributivi sono fittizi.
 
 [assistito]
@@ -8,7 +8,7 @@ data_nascita = 1959-01-10
 gestione = "FPLD"
 data_riferimento = 2026-03-31
 primo_contributo = 2006-04-01
-settimane_totali = 1040
+settimane_totali = 468  # solo FPLD. In cumulo i periodi distinti coprono 20 anni.
 settimane_figurative = 0
 retribuzione_annua_futura = 0
 settimane_annue_future = 0
@@ -29,3 +29,150 @@ gestione = "GS"
 dal = 2015-04-01
 al = 2026-03-31
 tipo = "lavoro"
+
+# Per le due quote servono imponibili e settimane distinti per gestione.
+# Le aliquote GS sono dati inventati per questo esempio, non una tabella di riferimento.
+
+[[retribuzioni]]
+anno = 2006
+gestione = "FPLD"
+imponibile = 19500
+settimane = 39
+
+[[retribuzioni]]
+anno = 2007
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2008
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2009
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2010
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2011
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2012
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2013
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2014
+gestione = "FPLD"
+imponibile = 26000
+settimane = 52
+
+[[retribuzioni]]
+anno = 2015
+gestione = "FPLD"
+imponibile = 6500
+settimane = 13
+
+[[retribuzioni]]
+anno = 2015
+gestione = "GS"
+imponibile = 15000
+settimane = 39
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2016
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2017
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2018
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2019
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2020
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2021
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2022
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2023
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2024
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2025
+gestione = "GS"
+imponibile = 20000
+settimane = 52
+aliquota = 25.0
+
+[[retribuzioni]]
+anno = 2026
+gestione = "GS"
+imponibile = 5000
+settimane = 13
+aliquota = 25.0

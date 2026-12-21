@@ -19,7 +19,7 @@ _CAMPI_CASO = {
     # Gestione Separata e computo (versione 0.3)
     "aliquota_futura", "settimane_gestione_separata", "computo_gs",
     # Cumulo, totalizzazione e ricongiunzione (versione 0.5)
-    "pensione_diretta", "ricongiunzione_accettata", "data_domanda_ricongiunzione",
+    "pensione_diretta", "ricongiunzione_accettata", "data_domanda_ricongiunzione", "anni_incompleti_cumulo",
 }
 
 _CAMPI_PERIODO = {"gestione", "dal", "al", "tipo"}
@@ -47,16 +47,26 @@ def caso_da_dizionario(dati: dict) -> Caso:
     sconosciuti = set(assistito) - _CAMPI_CASO
     if sconosciuti:
         raise ValueError(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}")
-    retribuzioni = [
-        AnnoRetributivo(
-            anno=int(r["anno"]),
-            imponibile=float(r["imponibile"]),
-            settimane=float(r.get("settimane", 52)),
-            aliquota=r.get("aliquota"),
-            gestione=r.get("gestione"),
-        )
-        for r in dati.get("retribuzioni", [])
-    ]
+    retribuzioni = []
+    if "anni_incompleti_cumulo" in assistito:
+        anni = assistito["anni_incompleti_cumulo"]
+        if not isinstance(anni, list) or any(type(a) is not int or not 1 <= a <= 9999 for a in anni):
+            raise ValueError("anni_incompleti_cumulo deve contenere solo anni.")
+        assistito["anni_incompleti_cumulo"] = anni.copy()
+    for r in dati.get("retribuzioni", []):
+        anno = int(r["anno"])
+        try:
+            imponibile = float(r["imponibile"])
+            settimane = float(r.get("settimane", 52))
+        except (KeyError, ValueError, TypeError) as errore:
+            if not dati.get("periodi"):
+                raise ValueError(f"Retribuzione o settimane mancanti o non valide per il {anno}.") from errore
+            assistito.setdefault("anni_incompleti_cumulo", []).append(anno)
+            continue
+        if dati.get("periodi") and "settimane" not in r:
+            assistito.setdefault("anni_incompleti_cumulo", []).append(anno)
+        retribuzioni.append(AnnoRetributivo(anno=anno, imponibile=imponibile, settimane=settimane,
+                                            aliquota=r.get("aliquota"), gestione=r.get("gestione")))
     contributi = [
         ContributiAnno(
             anno=int(c["anno"]),

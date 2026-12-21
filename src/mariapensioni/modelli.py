@@ -19,7 +19,7 @@ class AnnoRetributivo:
     settimane: float = 52  # settimane retribuite nell'anno (servono per le medie delle quote A e B)
     aliquota: float | None = None  # percentuale; se assente vale quella della gestione
     # Gestione dell'anno (FPLD, ART, COM, GS); se assente, la gestione del caso.
-    # Le righe di un'altra gestione entrano solo nel computo in Gestione Separata.
+    # Le righe di un'altra gestione entrano nel computo e nelle quote del cumulo.
     gestione: str | None = None
 
 
@@ -126,6 +126,7 @@ class Caso:
     note_importazione: list[str] = field(default_factory=list)
     # Periodi mensili per il diritto in cumulo/totalizzazione (versione 0.5).
     periodi: list[PeriodoAssicurativo] = field(default_factory=list)
+    anni_incompleti_cumulo: list[int] = field(default_factory=list)
     pensione_diretta: bool = False  # comprende l'AOI ai fini delle verifiche di cumulo
     ricongiunzione_accettata: bool = False
     data_domanda_ricongiunzione: date | None = None

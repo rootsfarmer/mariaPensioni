@@ -153,17 +153,24 @@ def _anni_agricoli(radice: ET.Element) -> set[int]:
 def leggi_righe(radice: ET.Element) -> list[RigaEstratto]:
     righe = []
     anni_agricoli = _anni_agricoli(radice)
+    con_gs = radice.find(".//RigaMontanteParasubordinati") is not None
     for r in radice.iter("RigaContributi"):
         unita = _testo(r, "TipoContributo", "Settimane")
         agricolo = int(_testo(r, "Dal/Anno")) in anni_agricoli
+        importo = _testo(r, "RetribuzioneEuro", "0")
+        calcolo = _testo(r, "ContributiUtiliCalcolo", "0")
+        if con_gs and _testo(r, "CodiceFondo") == "FPLD":
+            # Un dato di misura illeggibile non deve far perdere i mesi di diritto.
+            importo = _numero_estratto(importo) or 0
+            calcolo = str(_numero_estratto(calcolo) or 0)
         righe += _dividi_per_anno(RigaEstratto(
             dal=_data(r.find("Dal")),
             al=_data(r.find("Al")),
             fondo=_testo(r, "CodiceFondo", "?").strip(),
             descrizione=_testo(r, "TipoContribuzione"),
             settimane_diritto=_in_settimane(_testo(r, "ContributiUtiliDiritto", "0"), unita, agricolo),
-            settimane_calcolo=_in_settimane(_testo(r, "ContributiUtiliCalcolo", "0"), unita, agricolo),
-            retribuzione=float(_testo(r, "RetribuzioneEuro", "0") or 0),
+            settimane_calcolo=_in_settimane(calcolo, unita, agricolo),
+            retribuzione=float(importo),
             # le note stanno in <PrimaNota>, <SecondaNota>...: si prende il <Codice> di ognuna
             note=frozenset(
                 (figlio.findtext("Codice") or "").strip() for figlio in r if figlio.tag.endswith("Nota")
@@ -184,6 +191,65 @@ def _togli_righe_senza_data(radice: ET.Element) -> list[str]:
     return tolte
 
 
+def _numero_estratto(testo: str) -> float | None:
+    try:
+        return _euro_pubblici(testo)
+    except ValueError:
+        return None
+
+
+def _retribuzioni_gs(radice: ET.Element, incompleti: set[int], note: list[str]) -> list[dict]:
+    """L'importo richiede l'aliquota di computo, non il totale trattenuto in busta."""
+    righe = []
+    dettagli = defaultdict(list)
+    for r in radice.iter("RigaParasubordinati"):
+        anno = _testo(r, "Anno")
+        if anno.isdecimal():
+            dettagli[int(anno)].append(r)
+
+    def aliquota(r):
+        valore = _testo(r, "AliquotaComputo") or _testo(r, "AliquotaDiComputo")
+        return _numero_estratto(valore.removesuffix("%").strip())
+
+    riepiloghi = list(radice.iter("RigaMontanteParasubordinati"))
+    per_anno = defaultdict(int)
+    for r in riepiloghi:
+        per_anno[int(_testo(r, "Anno"))] += 1
+    for r in riepiloghi:
+        anno = int(_testo(r, "Anno"))
+        mesi = _numero_estratto(_testo(r, "Mesi"))
+        reddito = _numero_estratto(_testo(r, "RedditoImponibile"))
+        tasso = aliquota(r)
+        # Con un solo riepilogo annuo, i dettagli possono integrare i campi
+        # mancanti. Mai sommare il riepilogo ai dettagli o mediare le aliquote.
+        if per_anno[anno] == 1 and dettagli[anno]:
+            basi = [_numero_estratto(_testo(d, "RedditoImponibile")) for d in dettagli[anno]]
+            tassi = {aliquota(d) for d in dettagli[anno]}
+            if all(basi):
+                somma = round(sum(basi), 2)
+                if reddito is None:
+                    reddito = somma
+                if somma == round(reddito, 2):
+                    if tasso is None and len(tassi) == 1:
+                        tasso = tassi.pop()
+                    elif tasso is not None and tassi - {None, tasso}:
+                        tasso = None
+                else:
+                    incompleti.add(anno)
+            elif all(b is None for b in basi) and tasso is None and len(tassi) == 1:
+                tasso = tassi.pop()
+        if not mesi or not mesi.is_integer() or not reddito:
+            incompleti.add(anno)
+            continue
+        voce = dict(anno=anno, gestione="GS", imponibile=reddito, settimane=mesi * SETTIMANE_ANNO / 12)
+        if tasso and tasso <= 100:
+            voce["aliquota"] = tasso
+        else:
+            note.append(f"GS {anno}: completare l'aliquota di computo per stimare il cumulo.")
+        righe.append(voce)
+    return righe
+
+
 def _righe_gestione_separata(radice: ET.Element) -> list[RigaEstratto]:
     """Gestione Separata: l'estratto dà solo l'anno e i mesi accreditati, senza date.
 
@@ -194,8 +260,8 @@ def _righe_gestione_separata(radice: ET.Element) -> list[RigaEstratto]:
     redditi: dict[int, float] = defaultdict(float)
     for r in radice.iter("RigaMontanteParasubordinati"):
         anno = int(_testo(r, "Anno"))
-        mesi[anno] += int(float(_testo(r, "Mesi", "0")))
-        redditi[anno] += float(_testo(r, "RedditoImponibile", "0"))
+        mesi[anno] += int(_numero_estratto(_testo(r, "Mesi")) or 0)
+        redditi[anno] += _numero_estratto(_testo(r, "RedditoImponibile")) or 0
     righe = []
     for anno, numero in mesi.items():
         primo = 4 if anno == 1996 else 1
@@ -541,6 +607,12 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     utili = [r for r in righe if r.settimane_diritto > 0]
     if {r.fondo for r in utili} == {"FPLD", "GS"}:
         periodi = periodi_da_righe(utili, assistito["data_riferimento"])
+        incompleti = {r.dal.year for r in principali if r.settimane_diritto > 0
+                      and (not r.retribuzione or not r.settimane_calcolo)}
+        retribuzioni.extend(_retribuzioni_gs(radice, incompleti, note))
+        if incompleti:
+            assistito["anni_incompleti_cumulo"] = sorted(incompleti)
+            note.append("Dopo aver completato i dati mancanti eliminare i relativi anni da anni_incompleti_cumulo.")
         note.append(
             "Periodi per cumulo e totalizzazione ricavati dalle settimane dell'estratto (52 settimane = 12 mesi, "
             "mai più del dovuto): la data di maturazione può spostarsi di qualche mese. I mesi della Gestione "

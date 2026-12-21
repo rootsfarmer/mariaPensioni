@@ -89,8 +89,8 @@ def _scrivi_esiti(a, esiti, r: Risultato, dettaglio: bool) -> None:
 
 
 def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
-    """Stampa il solo diritto in cumulo/totalizzazione, senza simulare importi."""
-    a("CUMULO E TOTALIZZAZIONE (solo diritto, senza importi)")
+    a("CUMULO E TOTALIZZAZIONE" if any(e.importo for e in r.esiti_cumulo)
+      else "CUMULO E TOTALIZZAZIONE (solo diritto, senza importi)")
     for e in r.esiti_cumulo:
         a(f"  {e.nome} — {e.stato.replace('all_ente', "all'ente").replace('_', ' ').upper()}")
         if e.codice == "ricongiunzione":
@@ -105,6 +105,17 @@ def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
         if e.data_maturazione:
             maturazione = formatta_mese(e.data_maturazione) if r.anonimo else formatta_data(e.data_maturazione)
             a(f"    Maturazione: {maturazione}    Decorrenza: {formatta_data(e.decorrenza)}")
+        if e.importo:
+            i = e.importo
+            sistema = "retributivo fino al 2011, poi contributivo" if i.sistema_fpld == "retributivo" else i.sistema_fpld
+            a(f"    Quota FPLD ({sistema}) — {formatta_euro(i.quota_fpld_annua)} lordi annui")
+            a(f"    Quota GS ({i.sistema_gs}) — {formatta_euro(i.quota_gs_annua)} lordi annui")
+            a(f"    Totale lordo in cumulo — {formatta_euro(i.lordo_annuo)} annui, "
+              f"{formatta_euro(i.lordo_mensile_13)} mensili su 13 mensilità")
+            for avviso in i.avvisi:
+                a(f"    - {avviso}")
+        elif e.motivo_senza_importo:
+            a(f"    Importo non calcolato. {e.motivo_senza_importo}")
         a(f"    Norma: {e.norma}")
         for nota in e.note:
             a(f"    - {nota}")
@@ -153,9 +164,12 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
         a("CON IL COMPUTO NELLA GESTIONE SEPARATA (confronto)")
         a("  Tutti i contributi, anche delle altre gestioni, calcolati con il contributivo nella Gestione "
           "Separata (art. 3 DM 282/1996). Scelta irrevocabile.")
-        a(f"  Attenzione: il calcolo qui sopra comprende solo la gestione {r.caso.gestione}. Senza computo i "
-          "contributi delle altre gestioni darebbero in più una quota con il cumulo o una pensione "
-          "supplementare, non ancora calcolate (versione 0.5): il confronto degli importi va fatto con cautela.")
+        if r.esiti_cumulo:
+            a("  Per il confronto con le quote del cumulo consultare la sezione precedente.")
+        else:
+            a(f"  Attenzione: il calcolo qui sopra comprende solo la gestione {r.caso.gestione}. Senza computo i "
+              "contributi delle altre gestioni darebbero in più una quota con il cumulo o una pensione "
+              "supplementare, non ancora calcolate (versione 0.5): il confronto degli importi va fatto con cautela.")
         a("")
         _scrivi_esiti(a, r.esiti_computo, r, dettaglio)
     if r.verifiche:
@@ -190,6 +204,12 @@ def _serializza(valore):
 def resoconto_json(r: Risultato) -> str:
     dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
     dati.update(asdict(r))
+    if not r.caso.anni_incompleti_cumulo:
+        dati["caso"].pop("anni_incompleti_cumulo")
+    for esito in dati.get("esiti_cumulo", []):
+        for campo in ("importo", "motivo_senza_importo"):
+            if esito[campo] is None:
+                del esito[campo]
     # Mantiene invariato il JSON storico quando il caso non contiene periodi di cumulo.
     if not r.esiti_cumulo:
         dati.pop("esiti_cumulo", None)

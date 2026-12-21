@@ -58,7 +58,7 @@ class Risultato:
     anonimo: bool = False  # True: tolti nome e date di nascita (vedi anonimo.py)
     # Gli stessi esiti con il computo nella Gestione Separata, quando è possibile (per confronto).
     esiti_computo: list[EsitoPrestazione] = field(default_factory=list)
-    # Solo diritto in cumulo/totalizzazione; nessun importo viene stimato.
+    # Il cumulo può includere anche le due quote e il totale.
     esiti_cumulo: list[EsitoCumulo] = field(default_factory=list)
 
 
@@ -72,7 +72,7 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
             f"Gestione {caso.gestione} non ancora supportata: si calcolano "
             f"{', '.join(normativa.gestioni_supportate())}."
         )
-    if caso.gestione == "GS" and not caso.contributivo_puro:
+    if caso.gestione == "GS" and not caso.contributivo_puro and not caso.periodi:
         raise ValueError(
             "Gestione Separata con contributi prima del 1996 (in altre gestioni): indicare come "
             "gestione del caso quella dei contributi più vecchi; il computo nella Gestione Separata "
@@ -125,8 +125,9 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
                 "Computo nella Gestione Separata",
                 "Possibile: il confronto è nella sezione del computo. Tutti i contributi si calcolano "
                 "con il contributivo e si accede anche alle pensioni a 64 e 71 anni; la scelta è "
-                "irrevocabile. Il calcolo senza computo comprende solo la gestione del caso: le altre "
-                "darebbero in più una quota con il cumulo o una pensione supplementare, non ancora calcolate.",
+                "irrevocabile. " + ("Per il cumulo consultare le quote nella sezione dedicata." if caso.periodi else
+                "Il calcolo senza computo comprende solo la gestione del caso: le altre "
+                "darebbero in più una quota con il cumulo o una pensione supplementare, non ancora calcolate."),
                 norma="art. 3 DM 282/1996; msg. INPS 219/2013, punto 7",
             ))
     return Risultato(
@@ -139,12 +140,28 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         | ({"casse pubbliche (tabelle 965/1965, 16/1986 e 1092/1973, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
         esiti_computo=esiti_computo,
-        esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione) if caso.periodi else [],
+        esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione, ipotesi) if caso.periodi else [],
     )
 
 
 def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi) -> list[EsitoPrestazione]:
     """Verifica di tutte le prestazioni, nell'ordine del resoconto."""
+    if caso.periodi and any(
+        (r.gestione or caso.gestione) == caso.gestione and r.aliquota is not None
+        and (type(r.aliquota) not in (int, float) or not 0 < r.aliquota <= 100)
+        for r in caso.retribuzioni
+    ):
+        avvisi.aggiungi("Calcolo ordinario sospeso. Verificare le aliquote della gestione principale.")
+        return []
+    # Con periodi espliciti una GS incompleta non deve bloccare la verifica del cumulo.
+    if caso.periodi and (caso.gestione == "GS" or caso.computo_gs):
+        if caso.gestione == "GS" and not caso.contributivo_puro:
+            avvisi.aggiungi("Per la simulazione ordinaria indicare come principale la gestione anteriore al 1996.")
+            return []
+        if any((r.gestione or caso.gestione) == "GS" and
+               (type(r.aliquota) not in (int, float) or not 0 < r.aliquota <= 100) for r in caso.retribuzioni):
+            avvisi.aggiungi("Calcolo separato della GS o computo sospeso. Completare le aliquote GS.")
+            return []
     esiti = [
         verifica_prestazione(caso, normativa.prestazioni[codice], normativa, ipotesi, avvisi)
         for codice in ORDINE_PRESTAZIONI

@@ -33,7 +33,9 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
 - Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
-  totalizzazione per FPLD e Gestione Separata, senza stimare gli importi; le altre gestioni sono da verificare.
+  totalizzazione per FPLD e Gestione Separata. Per il **solo cumulo**, se ci sono diritto e decorrenza,
+  mostra il sistema e la quota annua di ogni gestione, il totale lordo annuo e il mensile su 13 rate.
+  L'integrazione al minimo e i versamenti futuri restano esclusi. Le altre gestioni sono da verificare.
   Con l'estratto XML i periodi si ricavano da soli. In una carriera mista con lavoro privato
   i contributi da dipendente pubblico sono elencati a parte.
 - Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
@@ -91,6 +93,23 @@ Con `--anonimo` il risultato non contiene nome, data di nascita e date di nascit
 e le date di maturazione compaiono solo come mese e anno (dal giorno si risalirebbe al
 compleanno). Restano età, contributi e importi. È la forma da usare quando il risultato
 va dato a un'IA o a chi non deve sapere chi è l'assistito.
+
+### Importi del cumulo FPLD e Gestione Separata
+
+L'[esempio di cumulo](esempi/cumulo.toml) usa dati inventati. Indicare in `[[periodi]]` i mesi di ogni
+gestione e in `[[retribuzioni]]` anno, gestione, imponibile e settimane. Per la GS serve anche
+`aliquota` di computo in percentuale per ogni riga. I mesi comuni contano una volta per il diritto,
+ma ciascuna gestione considera i propri imponibili. Le settimane delle righe dello stesso anno e
+gestione si sommano e devono corrispondere ai mesi, con arrotondamento all'intero adiacente.
+
+L'importazione legge `RedditoImponibile` e `Mesi` dal montante GS. Cerca `AliquotaComputo` o
+`AliquotaDiComputo` esplicite, senza ricavarle dal totale versato. Se mancano dati, completare il
+TOML e togliere da `anni_incompleti_cumulo` solo gli anni corretti. Se una quota resta incerta,
+ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
+Non viene presentata una somma parziale. Per la totalizzazione si calcola solo il diritto.
+
+Nel JSON completo consultare `esiti_cumulo`, nella sintesi `esiti_cumulo_totalizzazione`.
+Gli esiti di cumulo con diritto e decorrenza contengono `importo` oppure `motivo_senza_importo`.
 
 ### Uso da parte di un'IA
 
