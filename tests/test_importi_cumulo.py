@@ -9,6 +9,7 @@ import pytest
 from mariapensioni.anonimo import anonimizza
 from mariapensioni.cumulo import valuta_cumulo
 from mariapensioni.import_estratto import caso_da_estratto, dati_in_toml
+from mariapensioni.importi_cumulo import verifica_anni
 from mariapensioni.input_caso import leggi_caso
 from mariapensioni.modelli import AnnoRetributivo, Caso, Ipotesi, PeriodoAssicurativo
 from mariapensioni.normativa import Normativa
@@ -235,6 +236,93 @@ def test_computo_gs_richiede_anni_completi(errore):
     assert any("GS" in a and "2025" in a for a in r.avvisi)
 
 
+@pytest.mark.parametrize("diretto", [False, True])
+@pytest.mark.parametrize("difetto", ["anno assente", "settimane", "periodo doppio", "GS doppia"])
+def test_computo_verifica_entrambe_le_gestioni(diretto, difetto):
+    c = caso()
+    c.settimane_gestione_separata = 104
+    c.computo_gs = diretto
+    if difetto == "anno assente":
+        c.retribuzioni.pop(2)  # 2007 FPLD, interamente coperto nei periodi
+    elif difetto == "settimane":
+        c.retribuzioni[2].settimane = 26
+    elif difetto == "periodo doppio":
+        c.periodi.append(periodo("Lavoro dipendente", 2007, 2007))
+    else:
+        c.periodi.append(periodo("GS", 2024, 2024))
+    r = simula(c, IPOTESI)
+    assert not r.esiti_computo
+    assert bool(r.esiti) == (not diretto)
+    assert r.esiti_cumulo[0].diritto
+    gestione = "GS" if difetto == "GS doppia" else "FPLD"
+    assert any("Computo sospeso" in a and gestione in a for a in r.avvisi)
+    if not diretto:
+        assert any("Computo sospeso" in v.testo for v in r.verifiche)
+
+
+def test_computo_disoccupazione_senza_importo_xml_toml(estratto, tmp_path):
+    from test_import_estratto import _riga
+    # Il 2023 ha 52 settimane utili. I 9.000 euro coprono solo le prime 26.
+    privati = fpld(1995) + "".join(fpld(y) for y in range(2006, 2023))
+    privati += _riga("2023-01-01", "2023-06-30", "FPLD", "Lavoro dipendente", "Settimane", 26, 26, 9000)
+    privati += _riga("2023-07-01", "2023-12-31", "FPLD", "Disoccupazione", "Settimane", 26, 26)
+    xml = estratto(privati, gs(2024, 2500, 12, 10000, 2500) + gs(2025, 5101, 12, 10000, 2500))
+    toml = tmp_path / "parziale.toml"
+    toml.write_text(dati_in_toml(*caso_da_estratto(xml)), encoding="utf-8")
+    for origine in (xml, toml):
+        c = leggi_caso(origine)
+        c.settimane_gestione_separata = 104
+        r = simula(c, IPOTESI)
+        assert r.esiti and not r.esiti_computo
+        motivo = "FPLD 2023: disoccupazione senza retribuzione"
+        assert any("Computo sospeso" in a and motivo in a for a in r.avvisi)
+        assert motivo in r.esiti_cumulo[0].motivo_senza_importo
+        assert any(motivo in a for a in sintesi(r)["ipotesi_e_limiti"])
+        assert "con_computo_gestione_separata" not in sintesi(r)
+        assert not json.loads(resoconto_json(r))["esiti_computo"]
+        # Si simula una correzione documentata di 6.000 euro per il secondo semestre.
+        next(x for x in c.retribuzioni if x.anno == 2023).imponibile = 15000
+        c.anni_incompleti_cumulo.clear()
+        c.anni_disoccupazione_fpld.clear()
+        corretto = simula(c, IPOTESI)
+        assert corretto.esiti_computo and corretto.esiti_cumulo[0].importo
+
+
+def test_computo_segnala_le_due_lacune_insieme():
+    c = caso()
+    c.settimane_gestione_separata = 104
+    c.anni_incompleti_cumulo = [2008]
+    c.anni_incompleti_gs = [2024]
+    r = simula(c, IPOTESI)
+    assert not r.esiti_computo
+    motivo = r.esiti_cumulo[0].motivo_senza_importo
+    assert "FPLD 2008" in motivo and "GS 2024" in motivo
+    assert "Computo sospeso. " + motivo in r.avvisi
+
+
+def test_lacuna_fpld_non_blocca_la_sola_gs():
+    c = caso()
+    c.gestione = "GS"
+    c.primo_contributo = date(2024, 1, 1)
+    c.settimane_totali = 104
+    c.settimane_al_1992 = c.settimane_al_1995 = c.settimane_al_2011 = 0
+    c.altre_gestioni = ["FPLD"]
+    for riga in c.retribuzioni:
+        if not riga.gestione:
+            riga.gestione = "FPLD"
+    c.anni_incompleti_cumulo = [2008]
+    r = simula(c, IPOTESI)
+    assert r.esiti and not r.esiti_cumulo[0].importo
+    assert not any("Calcolo GS sospeso" in a for a in r.avvisi)
+
+
+def test_computo_sovrapposizione_tra_gestioni_distinte():
+    c = caso(gs=2023)
+    c.settimane_gestione_separata = 104  # il 2023 coincide con il FPLD
+    r = simula(c, IPOTESI)
+    assert r.esiti_computo and r.esiti_cumulo[0].importo
+
+
 def test_aliquota_mancante_con_computo():
     c = caso()
     c.settimane_gestione_separata = 104
@@ -278,6 +366,50 @@ def test_xml_due_righe_nello_stesso_anno(estratto):
     voce, = [r for r in dati["retribuzioni"] if r.get("gestione") == "GS"]
     assert (voce["imponibile"], voce["settimane"], voce["aliquota"]) == (10000, 52, 25)
     assert "anni_incompleti_gs" not in dati["assistito"]
+
+
+@pytest.mark.parametrize("mesi1,mesi2,c1,c2", [
+    (5.5, 6.5, 1250, 1250),  # due frazioni non diventano mesi interi validi
+    (5, 7, 100, 2400),       # 2% e 48%: la media del 25% nasconderebbe la prima anomalia
+])
+def test_gs_righe_non_valide_prima_della_somma(estratto, tmp_path, mesi1, mesi2, c1, c2):
+    privati = "".join(fpld(y) for y in range(2006, 2025))
+    righe = gs(2025, c1, mesi1, 5000, c1) + gs(2025, 2500, mesi2, 5000, c2)
+    xml = estratto(privati, righe)
+    dati, note = caso_da_estratto(xml)
+    assert dati["assistito"].get("anni_incompleti_gs") == [2025]
+    assert any("GS" in n and "2025" in n for n in note)
+    toml = tmp_path / "anomalia.toml"
+    toml.write_text(dati_in_toml(dati, note), encoding="utf-8")
+    for origine in (xml, toml):
+        esito = vecchiaia(leggi_caso(origine))
+        assert esito.importo is None and "2025" in esito.motivo_senza_importo
+
+
+def test_controllo_montante_prima_della_lacuna(estratto):
+    # 1000 × 1,009756 = 1009,756. Lo scarto del 2022 è verificabile.
+    # Dal 2023 manca un versamento: nessun confronto attendibile con il saldo 2024.
+    righe = (gs(2021, 1000, 12, 4000, 1000) + gs(2022, 1050)
+             + gs(2023, 1500, 12, 2000, None) + gs(2024, 8000, 12, 4000, 1000))
+    _, note = caso_da_estratto(estratto(fpld(2010), righe))
+    scarti = [n for n in note if "Montante GS" in n]
+    assert len(scarti) == 1 and "31/12/2022" in scarti[0] and "1.009,76" in scarti[0]
+    assert any("2023" in n and "incomplet" in n for n in note)
+
+
+def test_nessun_confronto_se_manca_il_primo_anno(estratto):
+    righe = gs(2021, 1000, 12, 4000, None) + gs(2022, 2050, 12, 4000, 1000)
+    _, note = caso_da_estratto(estratto(fpld(2010), righe))
+    assert not any("Montante GS" in n for n in note)
+
+
+@pytest.mark.parametrize("mesi", range(1, 12))
+def test_scarto_esatto_di_un_mese(mesi):
+    # La tolleranza è strettamente inferiore a un mese, in entrambi i versi.
+    for attesi, dichiarati in ((mesi, mesi + 1), (mesi + 1, mesi)):
+        r = AnnoRetributivo(anno=2025, imponibile=1000, settimane=dichiarati * 52 / 12, aliquota=25)
+        with pytest.raises(ValueError, match="settimane non coerenti"):
+            verifica_anni("GS", set(range(2025 * 12, 2025 * 12 + attesi)), [r])
 
 
 @pytest.mark.parametrize("settimane,ok", [(23, True), (18, True), (27, False), (17, False)])

@@ -4,11 +4,17 @@ L'XML è scritto qui dentro come testo: nel repository non deve mai finire un es
 """
 
 from datetime import date
+import os
+import tomllib
 
 import pytest
 
+from mariapensioni.anonimo import anonimizza
+from mariapensioni.cli import main
+from mariapensioni.grafici import grafici_situazione
 from mariapensioni.import_estratto import caso_da_estratto, dati_in_toml
-from mariapensioni.input_caso import caso_da_dizionario
+from mariapensioni.input_caso import caso_da_dizionario, leggi_caso
+from mariapensioni.simulazione import simula
 
 
 def _riga(dal, al, fondo, tipo, unita, diritto, calcolo, euro=None, nota=None):
@@ -53,6 +59,156 @@ def estratto(tmp_path):
     percorso = tmp_path / "estratto_inventato.xml"
     percorso.write_text(ESTRATTO_INVENTATO, encoding="utf-8")
     return percorso
+
+
+@pytest.mark.parametrize("nome", ["caso.toml", "estratto_inventato.xml", "manca/caso.toml"])
+def test_importa_non_sovrascrive(estratto, tmp_path, capsys, nome):
+    dest = tmp_path / nome
+    if nome == "caso.toml":
+        dest.write_text("# caso già completato", encoding="utf-8")
+    prima = dest.read_bytes() if dest.exists() else None
+    assert main(["importa", str(estratto), "-o", str(dest)]) == 2
+    esito = capsys.readouterr()
+    assert esito.err and not esito.out
+    assert (dest.read_bytes() if dest.exists() else None) == prima
+
+
+def test_importa_nuovo_file(estratto, tmp_path, capsys):
+    dest = tmp_path / "caso città.TOML"
+    assert main(["importa", str(estratto), "-o", str(dest)]) == 0
+    assert leggi_caso(dest).settimane_totali == 208
+    if os.name == "posix":
+        assert dest.stat().st_mode & 0o077 == 0
+    capsys.readouterr()
+    assert main(["importa", str(estratto), "-o", str(dest)]) == 2
+    assert "esiste" in capsys.readouterr().err
+
+
+def test_testo_multiriga_in_toml(estratto):
+    dati, note = caso_da_estratto(estratto)
+    dati["assistito"]["nome"] = 'Esempio "città"\nseconda riga\\testo\t😀\x7f'
+    note.append("Controllare\r\ncampo = 42\n[sezione]")
+    letto = tomllib.loads(dati_in_toml(dati, note))
+    assert letto["assistito"] == dati["assistito"]
+    assert "campo" not in letto and "sezione" not in letto
+
+
+def test_importazione_a_video(estratto, capsys):
+    assert main(["importa", str(estratto)]) == 0
+    assert tomllib.loads(capsys.readouterr().out)["assistito"]["settimane_totali"] == 208
+
+
+@pytest.mark.parametrize("euro", ["10000.25", "10000,25", "10.000,25"])
+def test_importo_privato_con_decimali(estratto, euro):
+    xml = ESTRATTO_INVENTATO.replace(">10000</RetribuzioneEuro>", f">{euro}</RetribuzioneEuro>")
+    estratto.write_text(xml, encoding="utf-8")
+    c = leggi_caso(estratto)
+    assert next(r.imponibile for r in c.retribuzioni if r.anno == 1992) == 10000.25
+
+
+@pytest.mark.parametrize("campo,valore", [
+    ("RetribuzioneEuro", "nan"), ("RetribuzioneEuro", "inf"), ("RetribuzioneEuro", "RISERVATO"),
+    ("ContributiUtiliCalcolo", "inf"), ("ContributiUtiliDiritto", "nan"),
+    ("ContributiUtiliDiritto", "-1"), ("ContributiUtiliDiritto", "RISERVATO"),
+])
+def test_valore_xml_non_valido(estratto, campo, valore, capsys):
+    riga = _riga("2017-01-01", "2017-12-31", "FPLD", "Lavoro", "Settimane", 12, 12, 12)
+    riga = riga.replace(f"<{campo}>12</{campo}>", f"<{campo}>{valore}</{campo}>")
+    xml = ESTRATTO_INVENTATO.replace("<Contributi>", "<Contributi>" + riga)
+    estratto.write_text(xml, encoding="utf-8")
+    assert main(["calcola", str(estratto), "--anonimo", "--json"]) == 2
+    uscita = capsys.readouterr()
+    assert not uscita.out and "RISERVATO" not in uscita.err
+    assert campo in uscita.err and "riga 1" in uscita.err
+
+
+@pytest.mark.parametrize("dal,al", [("2018-06-01", "2018-05-31"), ("2019-01-01", "2018-12-31")])
+def test_intervallo_invertito(estratto, dal, al):
+    riga = _riga(dal, al, "FPLD", "Lavoro", "Settimane", 12, 12, 1000)
+    xml = ESTRATTO_INVENTATO.replace("<Contributi>", "<Contributi>" + riga)
+    estratto.write_text(xml, encoding="utf-8")
+    with pytest.raises(ValueError, match="riga 1.*precede"):
+        leggi_caso(estratto)
+
+
+@pytest.mark.parametrize("campo", ["Giorno", "Mese", "Anno"])
+def test_data_privata_errata(estratto, campo):
+    riga = _riga("2018-01-01", "2018-12-31", "FPLD", "Agricolo", "Giornate", 12, 12, 1000)
+    riga = riga.replace(f"<{campo}>", f"<{campo}>RISERVATO", 1)
+    xml = ESTRATTO_INVENTATO.replace("<Contributi>", "<Contributi>" + riga)
+    estratto.write_text(xml, encoding="utf-8")
+    with pytest.raises(ValueError, match="riga 1.*data") as esito:
+        leggi_caso(estratto)
+    assert "RISERVATO" not in str(esito.value)
+
+
+def test_data_emissione_non_valida(estratto):
+    xml = ESTRATTO_INVENTATO.replace("<DataEmissioneEstratto><Giorno>10", "<DataEmissioneEstratto><Giorno>35")
+    estratto.write_text(xml, encoding="utf-8")
+    with pytest.raises(ValueError, match="DataEmissioneEstratto"):
+        leggi_caso(estratto)
+
+
+@pytest.fixture
+def estratto_fondi_ignoti(estratto):
+    righe = (
+        _riga("2011-01-01", "2011-12-31", "PRIVATO_A", "Lavoro", "Settimane", 20, 20)
+        + _riga("2012-01-01", "2012-12-31", "PRIVATO_A", "Lavoro", "Settimane", 25, 25)
+        + _riga("2012-01-01", "2012-12-31", "PRIVATO_B: appunto", "Lavoro", "Settimane", 16, 16)
+    )
+    xml = ESTRATTO_INVENTATO.replace("</Contributi>", righe + "</Contributi>").replace(
+        "</EstrattoConto>", "<RigaParasubordinati><AnnoSolare>2015</AnnoSolare>"
+        "<RedditoImponibile>9000</RedditoImponibile></RigaParasubordinati></EstrattoConto>")
+    estratto.write_text(xml, encoding="utf-8")
+    return estratto
+
+
+def test_fondi_distinti_anonimi_con_gs_senza_mesi(estratto_fondi_ignoti):
+    originale = simula(leggi_caso(estratto_fondi_ignoti))
+    a = anonimizza(originale)
+    assert "PRIVATO_A" in repr(originale)
+    assert "PRIVATO_" not in repr(a)
+    assert a.caso.settimane_totali == originale.caso.settimane_totali == 208
+    assert any("non i mesi accreditati" in n for n in a.avvisi)
+    for riepilogo in ("Fondo ignoto 1: 45 settimane (2011-2012)", "Fondo ignoto 2: 16 settimane (2012-2012)"):
+        assert riepilogo in a.caso.altre_gestioni
+        assert any(riepilogo in n for n in a.avvisi)
+        assert any(riepilogo in v.testo for v in a.verifiche)
+    grafico = grafici_situazione(a)
+    assert any("Fondo ignoto 1" in n and "45" in n for n in grafico)
+    assert any("Fondo ignoto 2" in n and "16" in n for n in grafico)
+
+
+def test_fondi_ignoti_in_sintesi_ia_e_pdf(estratto_fondi_ignoti, tmp_path):
+    pytest.importorskip("mcp")
+    pytest.importorskip("reportlab")
+    reader = pytest.importorskip("pypdf").PdfReader
+    from mariapensioni.server_mcp import calcola_pensione
+
+    pdf = tmp_path / "prova.pdf"
+    sintesi = calcola_pensione(str(estratto_fondi_ignoti), data_elaborazione="2026-12-22", pdf=str(pdf))
+    # Il PDF può andare a capo tra la dicitura del fondo e il numero.
+    testo = " ".join(parola for p in reader(pdf).pages for parola in p.extract_text().split())
+    for uscita in (sintesi, testo):
+        assert "PRIVATO_" not in uscita and "appunto" not in uscita
+        assert "Fondo ignoto 1" in uscita and "Fondo ignoto 2" in uscita
+
+
+@pytest.mark.parametrize("quantita,unita,atteso", [
+    ("13,5", "Settimane", "13,5 settimane"),
+    ("2", "Mesi", "2 mesi"),
+    ("RISERVATO", "Giorni", "quantità da verificare"),
+    ("7", "Settimane RISERVATO", "unità da verificare"),
+    ("", "", "quantità da verificare"),
+])
+def test_avviso_senza_data_non_riporta_testo_libero(estratto, quantita, unita, atteso):
+    riga = (f"<RigaContributi><ContributiUtiliDiritto>{quantita}</ContributiUtiliDiritto>"
+            f"<TipoContributo>{unita}</TipoContributo></RigaContributi>")
+    estratto.write_text(ESTRATTO_INVENTATO.replace("</Contributi>", riga + "</Contributi>"), encoding="utf-8")
+    a = anonimizza(simula(leggi_caso(estratto)))
+    assert "riservato" not in repr(a).lower()
+    assert any("NON contate" in n and atteso in n for n in a.avvisi)
+    assert a.caso.settimane_totali == 208
 
 
 def test_dati_principali(estratto):
@@ -197,8 +353,6 @@ def test_grafici_situazione(estratto):
 
 
 def test_toml_rileggibile(estratto):
-    import tomllib
-
     dati, note = caso_da_estratto(estratto)
     testo = dati_in_toml(dati, note)
     caso = caso_da_dizionario(tomllib.loads(testo))

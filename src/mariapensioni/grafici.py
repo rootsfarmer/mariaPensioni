@@ -9,6 +9,7 @@ Tre grafici fatti con caratteri a blocchi, leggibili in qualsiasi finestra di te
 
 from __future__ import annotations
 
+from .date_utils import formatta_settimane as _numero
 from .import_estratto import NOMI_FONDI
 from .modelli import ContributiAnno
 
@@ -20,10 +21,6 @@ VUOTO = "·"
 
 LARGHEZZA = 40  # lunghezza massima delle barre dei primi due grafici
 SETTIMANE_PER_CARATTERE = 2  # grafico anno per anno: 52 settimane = 26 caratteri
-
-
-def _numero(valore: float) -> str:
-    return f"{valore:,.0f}".replace(",", ".")
 
 
 def _barra(parti: list[tuple[str, float]], scala: float, larghezza: int) -> str:
@@ -63,7 +60,7 @@ def grafici_situazione(r) -> list[str]:
         fig = sum(x.figurative for x in elenco)
         primo = min(x.anno for x in elenco) if contributi else c.primo_contributo.year
         anni = f"{primo}-{max(x.anno for x in elenco)}"
-        dettaglio = _numero(eff + fig) + (f" (di cui {_numero(fig)} fig.)" if fig >= 1 else "")
+        dettaglio = _numero(eff + fig) + (f" (di cui {_numero(fig)} fig.)" if fig > 0 else "")
         a(f"  {NOMI_FONDI.get(g, g)[:24]:<24} {_barra([(LAVORO, eff), (FIGURATIVI, fig)], scala, LARGHEZZA)}"
           f"  {dettaglio}  {anni}")
     if c.gestione == "FPLD" and len(gestioni) > 1:
@@ -82,9 +79,17 @@ def grafici_situazione(r) -> list[str]:
             manca = e.requisito_settimane - utili
             esito = "raggiunto" if manca <= 0 else f"mancano {_numero(manca)}"
             escluse = c.settimane_totali - utili
-            nota = f" (senza {_numero(escluse)} figurative)" if escluse >= 1 else ""
-            a(f"  {e.nome[:32]:<32} {_barra([(LAVORO, fatto)], e.requisito_settimane, 30)}"
-              f" {min(percentuale, 100):3.0f}%  {_numero(utili)}/{_numero(e.requisito_settimane)}"
+            nota = f" (senza {_numero(escluse)} figurative)" if escluse > 0 else ""
+            barra = _barra([(LAVORO, fatto)], e.requisito_settimane, 30)
+            quota = f"{min(percentuale, 100):3.0f}%"
+            if manca > 0:
+                barra = barra[:-1] + VUOTO
+                if percentuale >= 99.5:
+                    quota = ">99%"
+                elif 0 < percentuale <= 0.5:
+                    quota = "<1%"
+            a(f"  {e.nome[:32]:<32} {barra}"
+              f" {quota}  {_numero(utili)}/{_numero(e.requisito_settimane)}"
               f"  {esito}{nota}")
         a("  (le date tengono conto anche dei contributi futuri ipotizzati; vedi ogni pensione)")
         a("")
@@ -114,7 +119,7 @@ def grafici_situazione(r) -> list[str]:
                     parti.append((ALTRE, x.effettive + x.figurative))
             settimane = min(sum(x.effettive + x.figurative for x in elenco), 52)
             nomi = ", ".join(sorted({NOMI_FONDI.get(x.gestione, x.gestione).split(" (")[0] for x in elenco}))
-            a(f"  {anno} {_barra(parti, 52, larghezza)} {settimane:3.0f}  {nomi}")
+            a(f"  {anno} {_barra(parti, 52, larghezza)} {_numero(settimane):>3}  {nomi}")
         if buchi:
             a(f"  Anni senza contributi: {len(buchi)}. Verificare servizio militare, maternità, lavoro "
               "all'estero o periodi non registrati.")

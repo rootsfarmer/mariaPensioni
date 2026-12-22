@@ -25,6 +25,7 @@ Il codice fiscale e l'indirizzo NON vengono letti: non servono al calcolo.
 from __future__ import annotations
 
 import calendar
+import json
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -123,14 +124,13 @@ def _data(nodo: ET.Element | None) -> date | None:
 GIORNATE_ANNO_AGRICOLI = 270  # operai agricoli: 270 giornate = un anno intero (52 settimane)
 
 
-def _in_settimane(valore: str, unita: str, agricolo: bool = False) -> float:
+def _in_settimane(numero: float, unita: str, agricolo: bool = False) -> float:
     """Converte i contributi della riga in settimane.
 
     - mesi: 1 mese = 52/12 settimane (4,33);
     - giornate degli operai agricoli: 270 giornate = 52 settimane (1 giornata = 0,193 settimane);
     - altre giornate: 6 giornate = 1 settimana.
     """
-    numero = float(valore.replace(",", ".") or 0)
     unita = unita.lower()
     if unita.startswith("mes"):
         return numero * SETTIMANE_ANNO / 12
@@ -149,31 +149,50 @@ def _anni_agricoli(radice: ET.Element) -> set[int]:
         testo = _testo(r, "TipoContribuzione").lower()
         # "Agricolo giornaliero", "Disoccupazione agricola", ma anche "Trattamento speciale agr"
         if "agric" in testo or re.search(r"\bagr\b", testo):
-            anni.add(int(_testo(r, "Dal/Anno")))
+            anno = _testo(r, "Dal/Anno")
+            if anno.isdecimal() and len(anno) <= 4:
+                anni.add(int(anno))  # le date errate sono segnalate in leggi_righe
     return anni
+
+
+def _valore_privato(r: ET.Element, campo: str, numero: int, *, facoltativo=False) -> float:
+    """Un errore nella misura FPLD con GS non deve cancellare i mesi di diritto."""
+    valore = _numero_estratto(_testo(r, campo, "0"))
+    if valore is None:
+        if facoltativo:
+            return 0.0  # l'anno incompleto viene segnalato nel controllo del cumulo
+        raise ValueError(f"Contributi, riga {numero}: controllare {campo}, valore non valido.")
+    return valore
 
 
 def leggi_righe(radice: ET.Element) -> list[RigaEstratto]:
     righe = []
     anni_agricoli = _anni_agricoli(radice)
     con_gs = radice.find(".//RigaMontanteParasubordinati") is not None
-    for r in radice.iter("RigaContributi"):
+    for numero, r in enumerate(radice.iter("RigaContributi"), 1):
+        try:
+            dal, al = _data(r.find("Dal")), _data(r.find("Al"))
+        except ValueError as errore:
+            raise ValueError(f"Contributi, riga {numero}: data non valida, controllare Dal e Al.") from errore
+        if dal is None or al is None:
+            raise ValueError(f"Contributi, riga {numero}: data mancante.")
+        if al < dal:
+            raise ValueError(f"Contributi, riga {numero}: la fine precede l'inizio del periodo.")
         unita = _testo(r, "TipoContributo", "Settimane")
-        agricolo = int(_testo(r, "Dal/Anno")) in anni_agricoli
-        importo = _testo(r, "RetribuzioneEuro", "0")
-        calcolo = _testo(r, "ContributiUtiliCalcolo", "0")
-        if con_gs and _testo(r, "CodiceFondo") == "FPLD":
-            # Un dato di misura illeggibile non deve far perdere i mesi di diritto.
-            importo = _numero_estratto(importo) or 0
-            calcolo = str(_numero_estratto(calcolo) or 0)
+        agricolo = dal.year in anni_agricoli
+        fondo = _testo(r, "CodiceFondo", "?")
+        con_cumulo = con_gs and fondo == "FPLD"
+        diritto = _valore_privato(r, "ContributiUtiliDiritto", numero)
+        calcolo = _valore_privato(r, "ContributiUtiliCalcolo", numero, facoltativo=con_cumulo)
+        importo = _valore_privato(r, "RetribuzioneEuro", numero, facoltativo=con_cumulo)
         righe += _dividi_per_anno(RigaEstratto(
-            dal=_data(r.find("Dal")),
-            al=_data(r.find("Al")),
-            fondo=_testo(r, "CodiceFondo", "?").strip(),
+            dal=dal,
+            al=al,
+            fondo=fondo,
             descrizione=_testo(r, "TipoContribuzione"),
-            settimane_diritto=_in_settimane(_testo(r, "ContributiUtiliDiritto", "0"), unita, agricolo),
+            settimane_diritto=_in_settimane(diritto, unita, agricolo),
             settimane_calcolo=_in_settimane(calcolo, unita, agricolo),
-            retribuzione=float(importo),
+            retribuzione=importo,
             # le note stanno in <PrimaNota>, <SecondaNota>...: si prende il <Codice> di ognuna
             note=frozenset(
                 (figlio.findtext("Codice") or "").strip() for figlio in r if figlio.tag.endswith("Nota")
@@ -190,7 +209,15 @@ def _togli_righe_senza_data(radice: ET.Element) -> list[str]:
         for r in gruppo.findall("RigaContributi"):
             if not _testo(r, "Dal/Anno") or not _testo(r, "Al/Anno"):
                 gruppo.remove(r)
-                tolte.append(f"{_testo(r, 'ContributiUtiliDiritto', '0')} {_testo(r, 'TipoContributo', 'Settimane').lower()}")
+                # L'avviso finisce anche nei prospetti anonimi. Non copiare testo
+                # libero e non attribuire zero settimane a una quantità assente.
+                quantita = _testo(r, "ContributiUtiliDiritto").strip()
+                unita = _testo(r, "TipoContributo").strip().lower()
+                if not re.fullmatch(r"[0-9]{1,6}(?:[.,][0-9]{1,6})?", quantita):
+                    quantita = "quantità da verificare"
+                if unita not in {"settimana", "settimane", "mese", "mesi", "giorno", "giorni", "giornata", "giornate"}:
+                    unita = "unità da verificare"
+                tolte.append(f"{quantita} {unita}")
     return tolte
 
 
@@ -201,7 +228,7 @@ def _numero_estratto(testo: str) -> float | None:
         return None
 
 
-def _controlla_montante_gs(contributi, saldi, note):
+def _controlla_montante_gs(contributi, saldi, note, primo_incompleto):
     """Confronto a fine anno. Nessun saldo INPS entra nel calcolo della pensione."""
     if not saldi or not contributi:
         return
@@ -211,6 +238,9 @@ def _controlla_montante_gs(contributi, saldi, note):
     solo_2021 = True
     primo = min(contributi)
     for anno in range(primo, max(saldi) + 1):
+        # Il saldo è progressivo. Dal primo anno incerto il confronto non è più affidabile.
+        if primo_incompleto is not None and anno >= primo_incompleto:
+            break
         tasso = 1.0 if anno == primo else normativa.tasso_capitalizzazione(anno - 1)
         if tasso is None:
             break  # niente tassi ipotetici nel controllo
@@ -232,6 +262,12 @@ def _controlla_montante_gs(contributi, saldi, note):
                     f"programma {formatta_euro(calcolato)}.{motivo} Si usano i tassi del programma.")
 
 
+def _aliquota_gs(reddito, contributi):
+    """Controllo di plausibilità del riepilogo, non una tabella di aliquote legali."""
+    valore = contributi / reddito * 100 if reddito else 0
+    return valore if 5 <= valore <= 50 else None
+
+
 def _righe_gestione_separata(radice, note):
     """Per il diritto valgono i mesi. Per la misura solo i contributi del riepilogo."""
     righe, retribuzioni = [], []
@@ -246,7 +282,9 @@ def _righe_gestione_separata(radice, note):
         if not any(_testo(r, c) for c in campi):
             continue  # solo rivalutazione, nessun mese da accreditare
         valori = [_numero_estratto(_testo(r, c)) or 0.0 for c in campi]
-        if not all(valori):
+        # Due anomalie possono compensarsi nella somma annuale (es. 5,5 + 6,5 mesi).
+        mesi, reddito, valore = valori
+        if not mesi or not mesi.is_integer() or _aliquota_gs(reddito, valore) is None:
             incompleti.add(anno)
         # Più righe dello stesso anno si sommano.
         somme[anno] = [x + y for x, y in zip(somme.get(anno, (0.0, 0.0, 0.0)), valori)]
@@ -262,9 +300,8 @@ def _righe_gestione_separata(radice, note):
                 fondo="GS", descrizione="Gestione Separata", settimane_diritto=settimane,
                 settimane_calcolo=settimane, retribuzione=reddito,
             ))
-        aliquota = valore / reddito * 100 if reddito else 0
-        # Controllo di plausibilità, non una tabella di aliquote legali.
-        valida = anno not in incompleti and numero == mesi and 5 <= aliquota <= 50
+        aliquota = _aliquota_gs(reddito, valore)
+        valida = anno not in incompleti and numero == mesi and aliquota is not None
         if not valida:
             incompleti.add(anno)
         else:
@@ -274,8 +311,13 @@ def _righe_gestione_separata(radice, note):
             if valida:
                 voce["aliquota"] = aliquota
             retribuzioni.append(voce)
-    if not incompleti:
-        _controlla_montante_gs(contributi, saldi, note)
+    if incompleti:
+        note.append(
+            f"GS, dati incompleti o incoerenti per {elenca_anni(incompleti)}. "
+            "Verificare mesi, reddito e contributi di ogni riga. "
+            f"Confronto del montante sospeso dal {min(incompleti)}."
+        )
+    _controlla_montante_gs(contributi, saldi, note, min(incompleti, default=None))
     return righe, retribuzioni, sorted(incompleti)
 
 
@@ -516,9 +558,20 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     note: list[str] = []
     try:
         radice = ET.parse(percorso).getroot()
+        anagrafiche = radice.findall("DatiAnagrafici")
+        if len(anagrafiche) > 1:
+            raise ValueError("Più sezioni DatiAnagrafici nello stesso estratto. Verificare il file prima del calcolo.")
         anagrafica = radice.find("DatiAnagrafici")
-        sesso_testo = _testo(anagrafica, "Sesso").lower()
-        emissione = _data(radice.find("Aggiornamento/DataEmissioneEstratto"))
+        # Non scegliere il primo valore se un campo è ripetuto e discordante.
+        sessi = {SESSI.get((n.text or "").strip().lower()) for n in radice.findall("DatiAnagrafici/Sesso")}
+        try:
+            nascite = {_data(n) for n in radice.findall("DatiAnagrafici/DataNascita")}
+        except ValueError:
+            nascite = set()
+        try:
+            emissione = _data(radice.find("Aggiornamento/DataEmissioneEstratto"))
+        except ValueError as errore:
+            raise ValueError("DataEmissioneEstratto non valida. Controllare la data di emissione.") from errore
         senza_data = _togli_righe_senza_data(radice)
         generali = leggi_righe(radice)
         privato = any(r.fondo in GESTIONI_CALCOLATE for r in generali)
@@ -582,8 +635,8 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
 
     assistito = {
         "nome": f"{_testo(anagrafica, 'Cognome')} {_testo(anagrafica, 'Nome')}".strip() or "Assistito",
-        "sesso": SESSI.get(sesso_testo) if pubblica else ("F" if sesso_testo.startswith("f") else "M"),
-        "data_nascita": _data(anagrafica.find("DataNascita")) if anagrafica is not None else None,
+        "sesso": sessi.pop() if len(sessi) == 1 else None,
+        "data_nascita": nascite.pop() if len(nascite) == 1 else None,
         "gestione": principale,
         "data_riferimento": emissione if pubblica else emissione or max(r.al for r in principali),
         # Il primo contributo in QUALSIASI gestione decide se la posizione è contributiva pura
@@ -602,7 +655,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         "settimane_annue_future": 0.0,
     }
     for campo in ("sesso", "data_nascita", "data_riferimento"):
-        if pubblica and assistito[campo] is None:
+        if assistito[campo] is None:
             note.append(f"Campo {campo} mancante o non riconosciuto. Completarlo nel TOML prima del calcolo.")
     if pubblica or assistito["primo_contributo"].year < 1996:
         for anno in ((1992, 1994, 1995, 2011) if pubblica else (1992, 1995, 2011)):
@@ -729,14 +782,15 @@ def _valore_toml(v) -> str:
         return v.isoformat()
     if isinstance(v, list):
         return "[" + ", ".join(_valore_toml(x) for x in v) + "]"
-    testo = str(v).replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{testo}"'
+    # Le stringhe TOML ammettono gli escape JSON. Conservare i caratteri
+    # Unicode ed evitare che una nuova riga spezzi un campo del caso.
+    return json.dumps(str(v), ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def dati_in_toml(dati: dict, note: list[str]) -> str:
     """Il caso in formato TOML, pronto da salvare e completare."""
     righe = ["# mariaPensioni — caso importato dall'estratto conto INPS (XML). Controllare e completare.", ""]
-    righe += [f"# NOTA: {n}" for n in note]
+    righe += [f"# NOTA: {riga}" for n in note for riga in n.splitlines()]
     righe += ["", "[assistito]"]
     righe += [f"{k} = {_valore_toml(v)}" for k, v in dati["assistito"].items() if v is not None]
     for r in dati["retribuzioni"]:

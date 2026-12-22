@@ -47,6 +47,10 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   L'integrazione al minimo e i versamenti futuri restano esclusi. Le altre gestioni sono da verificare.
   Con l'estratto XML i periodi si ricavano da soli. In una carriera mista con lavoro privato
   i contributi da dipendente pubblico sono elencati a parte.
+- Per le casse pubbliche il prospetto riporta il servizio utile al diritto anche
+  in anni, mesi e giorni equivalenti. La sintesi per le IA conserva le frazioni
+  di settimana e aggiunge `posizione.servizio_equivalente`. La durata è ricavata
+  dal totale utile, quindi può differire dal tempo trascorso fra due date.
 - Per le madri con calcolo contributivo calcola i due benefici alternativi: anticipo dell'età
   di 4 mesi per figlio oppure coefficiente di trasformazione di un'età superiore.
 - Segnala quando l'importo è sotto il trattamento minimo, per verificare l'integrazione al
@@ -68,15 +72,36 @@ Le prossime versioni: [docs/PIANO.md](docs/PIANO.md).
 
 ## Installazione
 
-Serve Python 3.11 o successivo.
+Serve Python 3.11 o successivo. Su Windows, dalla cartella del progetto, usare
 
 ```
 python -m venv .venv
 .venv\Scripts\activate          # Windows
-source .venv/bin/activate       # Linux
 pip install -e .
 pip install -e ".[pdf]"         # per leggere l'ECOCERT e creare il prospetto PDF
 ```
+
+Su Linux, anche con WSL, eseguire dalla cartella del progetto i comandi seguenti.
+L'ambiente resta nella cartella personale e può convivere con quello Windows.
+Su Ubuntu serve il pacchetto `python3-venv`.
+
+```bash
+python3 -m venv ~/venv-mariapensioni
+source ~/venv-mariapensioni/bin/activate
+python -m pip install -e ".[test,pdf,mcp]"
+bash avvia_mariapensioni.sh
+```
+
+Ai successivi avvii basta `bash avvia_mariapensioni.sh`. Con **E** si prova
+un esempio e con **P** si crea un PDF anonimo. Digitare il percorso Linux
+del file, anche con spazi. In WSL il disco G si trova sotto `/mnt/g`.
+Per usare i comandi direttamente, senza menu, si può scrivere ad esempio
+`bash avvia_mariapensioni.sh calcola esempi/cumulo.toml --anonimo --sintesi`.
+Il server per le IA si avvia con `~/venv-mariapensioni/bin/mariapensioni-mcp`.
+I formati accettati sono `sintesi`, `testo` e `json`. In modalità anonima gli errori
+di accesso ai file omettono il percorso. Dopo un salvataggio riuscito il server
+restituisce il percorso del PDF richiesto, quindi scegliere cartella e nome
+senza riferimenti personali.
 
 ## Uso
 
@@ -98,10 +123,42 @@ mariapensioni calcola estratto.xml                                # calcolo dire
 mariapensioni calcola estratto.xml --json --anonimo               # senza nome né date di nascita
 ```
 
+Per ripetere una simulazione con le stesse ipotesi indicare anche la data e i tassi.
+Ad esempio, `--data-elaborazione 2026-12-17 --tasso-futuro 2.75 --inflazione -0.25`.
+Il terminale e il server MCP ricevono percentuali finite superiori a -100%.
+Nel testo e nel PDF i tassi sono percentuali. Nel campo `ipotesi` di JSON e sintesi
+sono frazioni, quindi 2,75% corrisponde a `0.0275`.
+
+Nei casi TOML scrivere importi e settimane come numeri senza virgolette,
+usando il punto per i decimali. Per le scelte usare `true` o `false` senza
+virgolette. Gli anni sono interi. Il programma segnala anche i nomi di campo
+sconosciuti, per evitare di ignorare una riga scritta male.
+
+Con `importa -o` scegliere un nome nuovo per il caso. Se il file esiste già,
+il programma lo lascia intatto e chiede un altro nome. Il TOML contiene dati
+anagrafici e va custodito fuori dalla cartella del progetto.
+
+Negli estratti privati sono leggibili sia `10000.25` sia `10.000,25` euro.
+Per intervalli invertiti o valori non leggibili controllare la riga indicata
+tra quelle con data. Eventuali rettifiche negative richiedono un controllo
+manuale. Per il cumulo, quando i periodi sono validi ma i dati economici
+sono incompleti, resta possibile verificare il diritto.
+
+Se nell'XML il sesso o la data di nascita mancano, sono discordanti o non sono
+riconoscibili, il calcolo si ferma. Usare `mariapensioni importa estratto.xml -o caso.toml`,
+completare in `[assistito]` i campi indicati nelle note e rilanciare `mariapensioni calcola caso.toml`.
+Per il sesso indicare `sesso = "F"` o `sesso = "M"`, per la nascita una data senza virgolette
+come `data_nascita = 1960-02-18`.
+
 Con `--anonimo` il risultato non contiene nome, data di nascita e date di nascita dei figli,
 e le date di maturazione compaiono solo come mese e anno (dal giorno si risalirebbe al
-compleanno). Restano età, contributi e importi. È la forma da usare quando il risultato
-va dato a un'IA o a chi non deve sapere chi è l'assistito.
+compleanno). Le descrizioni libere delle gestioni vengono sostituite da indicazioni
+generiche anche nelle verifiche. I fondi sconosciuti con contributi annuali restano
+separati nel grafico e nel riepilogo. La numerazione «Fondo ignoto 1», «Fondo ignoto 2»
+vale solo per quel caso. La stessa protezione è attiva per impostazione
+predefinita nell'interfaccia MCP per le IA. Restano età, periodi, contributi e importi.
+Prima di condividere il risultato controllare le note e il nome del file. Anche
+un prospetto anonimo può contenere informazioni che rendono riconoscibile la persona.
 
 ### Importi del cumulo FPLD e Gestione Separata
 
@@ -113,10 +170,18 @@ gestione si sommano e devono corrispondere ai mesi, con arrotondamento all'inter
 
 Dall'estratto XML l'aliquota GS si ricava dal riepilogo annuale, `Contributi` diviso `RedditoImponibile`:
 quei contributi sono già quelli validi per la pensione. Il montante dell'INPS serve solo da controllo e, se
-è diverso da quello del programma, una nota riporta le due cifre. Se mancano dati, completare il TOML e
+è diverso da quello del programma, una nota riporta le due cifre. Il programma controlla
+le singole righe GS prima di sommarle per anno. Dal primo anno incompleto sospende il
+confronto dei montanti progressivi e conserva le segnalazioni precedenti.
+Se mancano dati, completare il TOML e
 togliere gli anni corretti da `anni_incompleti_cumulo`, `anni_disoccupazione_fpld` e `anni_incompleti_gs`.
 Se una quota resta incerta, ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
 Non viene presentata una somma parziale. Per la totalizzazione si calcola solo il diritto.
+
+Nei casi con periodi espliciti FPLD e GS, anche il computo in Gestione Separata
+controlla gli anni, le retribuzioni e le settimane di entrambe le gestioni.
+Se manca un dato o due periodi della stessa gestione si sovrappongono, il resoconto
+spiega perché il computo è sospeso. I periodi coincidenti in gestioni diverse sono ammessi.
 
 Per la sola «Disoccupazione» FPLD senza importo fino al 2012 si stima la media settimanale del lavoro nell'anno o nell'ultimo anno utile precedente (art. 8 L. 155/1981).
 La tredicesima può alzare la stima. Con il dato INPS correggere l'imponibile annuo nel TOML.

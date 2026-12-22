@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import math
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -209,3 +210,19 @@ class Ipotesi:
     tasso_capitalizzazione_futuro: float = 0.03
     inflazione_futura: float = 0.015  # per rivalutare le retribuzioni delle quote A e B
     data_elaborazione: date = field(default_factory=date.today)
+
+    @classmethod
+    def da_percentuali(cls, tasso_futuro: float, inflazione: float, data_elaborazione: date | None = None):
+        """Terminale e server MCP usano percentuali, il motore usa frazioni."""
+        for campo, valore in (("tasso_futuro (--tasso-futuro)", tasso_futuro), ("inflazione", inflazione)):
+            # Il fattore annuo 1 + tasso deve essere positivo.
+            if type(valore) not in (int, float) or not -100 < valore < math.inf:
+                raise ValueError(f"{campo} deve essere una percentuale finita superiore a -100%.")
+        return cls(tasso_capitalizzazione_futuro=tasso_futuro / 100, inflazione_futura=inflazione / 100,
+                   data_elaborazione=data_elaborazione or date.today())
+
+    def riepilogo(self) -> str:
+        """Parametri impostati, anche se la prestazione non richiede proiezioni."""
+        tasso = f"{100 * self.tasso_capitalizzazione_futuro:.12g}".replace(".", ",")
+        inflazione = f"{100 * self.inflazione_futura:.12g}".replace(".", ",")
+        return f"Ipotesi annue per le proiezioni, se necessarie: capitalizzazione {tasso}%, inflazione {inflazione}%."

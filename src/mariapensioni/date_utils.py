@@ -57,3 +57,34 @@ def settimane_in_anni_mesi(settimane: float) -> str:
     """52 settimane = 1 anno; 52/12 settimane = 1 mese."""
     mesi = int(settimane * 12 // 52)
     return formatta_mesi(mesi)
+
+
+def formatta_settimane(valore: float) -> str:
+    """Solo per la lettura. Una frazione positiva non deve apparire come zero."""
+    if 0 < valore < 0.0001:
+        return "<0,0001"
+    testo = f"{valore:,.4f}".rstrip("0").rstrip(".")
+    return testo.translate(str.maketrans(",.", ".,"))
+
+
+def servizio_equivalente(settimane: float) -> str:
+    """Inversa della conversione del servizio pubblico usata dall'importatore.
+
+    È una durata equivalente del totale utile, non un intervallo di calendario.
+    """
+    giorni_totali = round(settimane * 360 / 52, 8)
+    if settimane > 0 and not giorni_totali:
+        return "meno di un giorno"
+    anni, resto = divmod(giorni_totali, 360)
+    mesi, giorni = divmod(resto, 30)
+    parti = []
+    if anni:
+        parti.append(f"{int(anni)} {'anno' if anni == 1 else 'anni'}")
+    if mesi:
+        parti.append(f"{int(mesi)} {'mese' if mesi == 1 else 'mesi'}")
+    if giorni:
+        numero = f"{giorni:.8f}".rstrip("0").rstrip(".").replace(".", ",")
+        parti.append(f"{numero} {'giorno' if giorni == 1 else 'giorni'}")
+    if len(parti) > 1:
+        return ", ".join(parti[:-1]) + " e " + parti[-1]
+    return parti[0] if parti else "0 giorni"

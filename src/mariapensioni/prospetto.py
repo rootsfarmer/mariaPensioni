@@ -8,6 +8,8 @@ from io import BytesIO
 from pathlib import Path
 
 from . import __version__
+from .date_utils import formatta_settimane, servizio_equivalente
+from .import_estratto import CASSE_PUBBLICHE
 from .simulazione import Risultato
 
 BLU, TESTO, GRIGIO = "#1F3A5F", "#222222", "#5A5A5A"
@@ -226,8 +228,10 @@ class Prospetto:
     def dettaglio(self):
         r, t = self.r, self.testo
         self.pagina("Periodi e quote", "Quote e requisiti")
-        self.paragrafo(f"Gestione principale {r.caso.gestione}   •   {r.caso.settimane_totali:g} settimane"
+        self.paragrafo(f"Gestione principale {r.caso.gestione}   •   {formatta_settimane(r.caso.settimane_totali)} settimane"
                        f"   •   Estratto al {r.caso.data_riferimento:%d/%m/%Y}", BLU, GRASSETTO)
+        if r.caso.gestione in CASSE_PUBBLICHE.values():
+            self.paragrafo(f"Servizio equivalente per il diritto: {servizio_equivalente(r.caso.settimane_totali)}.")
         if not self.voci:
             self.paragrafo("Nessuna decorrenza disponibile. Verificare i requisiti e gli avvisi seguenti.")
         if r.esiti_cumulo:
@@ -293,11 +297,15 @@ class Prospetto:
         if r.esiti_computo or r.caso.computo_gs:
             self.paragrafo("Il computo nella Gestione Separata è una scelta irrevocabile.", BLU, GRASSETTO)
         self.sezione_breve("Ipotesi e verifiche")
+        self.paragrafo(r.ipotesi.riepilogo())
+        gia_mostrati = set()
         for v in r.verifiche:
             if v.domanda or "sospeso" in v.testo:
                 self.paragrafo(v.titolo + ", " + v.testo)
+                gia_mostrati.add(v.testo)
         for s in r.avvisi:
-            self.paragrafo(s)
+            if s not in gia_mostrati:
+                self.paragrafo(s)
 
     def intestazione_anni(self):
         self.pagina("Dettaglio annuale", "Contributi anno per anno")

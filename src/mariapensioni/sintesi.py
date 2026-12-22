@@ -11,6 +11,8 @@ import json
 from dataclasses import asdict
 
 from . import __version__
+from .date_utils import servizio_equivalente
+from .import_estratto import CASSE_PUBBLICHE
 from .simulazione import Risultato
 
 
@@ -72,14 +74,18 @@ def sintesi(r: Risultato) -> dict:
         "programma": f"mariaPensioni {__version__}",
         "anonimo": r.anonimo,
         "data_elaborazione": _data(r.ipotesi.data_elaborazione),
+        "ipotesi": {
+            "tasso_capitalizzazione_futuro": r.ipotesi.tasso_capitalizzazione_futuro,
+            "inflazione_futura": r.ipotesi.inflazione_futura,
+        },
         "posizione": {
             "sesso": c.sesso,
             "eta_mesi": r.eta_alla_elaborazione_mesi,
             "gestione": c.gestione,
             "sistema": c.sistema,
             "primo_contributo": _data(c.primo_contributo),
-            "settimane": round(c.settimane_totali),
-            "di_cui_figurative": round(c.settimane_figurative),
+            "settimane": c.settimane_totali,
+            "di_cui_figurative": c.settimane_figurative,
             "altre_gestioni": c.altre_gestioni or [],
         },
         "esiti": _esiti(r, r.esiti),
@@ -87,6 +93,8 @@ def sintesi(r: Risultato) -> dict:
         "ipotesi_e_limiti": r.avvisi,
         "avvertenza": r.avvertenza,
     }
+    if c.gestione in CASSE_PUBBLICHE.values():
+        dati["posizione"]["servizio_equivalente"] = servizio_equivalente(c.settimane_totali)
     if r.esiti_computo:
         # stesse prestazioni con il computo nella Gestione Separata, per confronto
         dati["con_computo_gestione_separata"] = _esiti(r, r.esiti_computo)

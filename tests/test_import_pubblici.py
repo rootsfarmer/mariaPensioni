@@ -5,6 +5,10 @@ from datetime import date
 import pytest
 
 from mariapensioni.cli import main
+from mariapensioni.anonimo import anonimizza
+from mariapensioni.grafici import grafici_situazione
+from mariapensioni.report_testo import resoconto_testo
+from mariapensioni.sintesi import sintesi
 from mariapensioni.import_estratto import caso_da_estratto, dati_in_toml
 from mariapensioni.input_caso import leggi_caso
 from mariapensioni.modelli import Ipotesi
@@ -83,6 +87,46 @@ def test_sigle_e_servizio_frazionario(xml, codice):
     assert caso.settimane_totali == pytest.approx(212.5 * 52 / 360)
     assert caso.contributi_per_anno[0].effettive == caso.settimane_totali
     assert caso.retribuzioni[0].settimane == pytest.approx(181 * 52 / 360)
+
+
+@pytest.mark.parametrize("codice", ["CPDEL", "CPS", "CPI", "CPUG", "CTPS"])
+@pytest.mark.parametrize("servizio,durata", [
+    ((0, 0, 1), "1 giorno"), ((0, 7, "2,5"), "7 mesi e 2,5 giorni"),
+])
+def test_durata_nel_resoconto(xml, codice, servizio, durata):
+    caso = leggi_caso(xml(riga(codice, diritto=servizio, misura=servizio)))
+    r = anonimizza(simula(caso))
+    posizione = sintesi(r)["posizione"]
+    assert posizione["settimane"] == caso.settimane_totali
+    assert posizione["servizio_equivalente"] == durata
+    testo = resoconto_testo(r)
+    assert durata in testo
+    if servizio == (0, 0, 1):
+        assert "0,1444" in testo
+        assert "0 mesi" not in next(s for s in testo.splitlines() if "Settimane al" in s)
+        assert any("2020" in s and "0,1444" in s for s in grafici_situazione(r))
+        assert any("<1%" in s for s in grafici_situazione(r))
+
+
+def test_pdf_servizio_breve(xml, tmp_path):
+    pytest.importorskip("reportlab")
+    reader = pytest.importorskip("pypdf").PdfReader
+    from mariapensioni.prospetto import salva_pdf
+
+    c = leggi_caso(xml(riga(diritto=(0, 0, 1), misura=(0, 0, 1))))
+    pdf = salva_pdf(anonimizza(simula(c)), tmp_path / "breve.pdf")
+    testo = " ".join(p.extract_text() for p in reader(pdf).pages)
+    assert "1 giorno" in testo and "0,1444 settimane" in testo
+
+
+def test_requisito_quasi_raggiunto(xml):
+    righe = "".join(riga(anno=a) for a in range(2001, 2020))
+    c = leggi_caso(xml(righe + riga(diritto=(0, 11, 29), misura=(0, 11, 29))))
+    r = simula(c, Ipotesi(data_elaborazione=date(2026, 4, 1)))
+    riga_grafico = next(s for s in grafici_situazione(r) if "/1.040" in s)
+    assert "100%" not in riga_grafico
+    assert "mancano 0,1444" in riga_grafico
+    assert "19 anni, 11 mesi e 29 giorni" in resoconto_testo(r)
 
 
 def test_bisestili_e_tagli_non_perdono_giorni(xml):

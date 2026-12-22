@@ -28,6 +28,22 @@ from .sintesi import sintesi_json
 server = MCPServer("mariaPensioni")
 
 
+def _errore_file(errore: OSError, anonimo: bool, *, pdf: bool = False) -> str:
+    """Un errore del sistema operativo può contenere il percorso personale completo."""
+    prefisso = "Errore PDF" if pdf else "Errore"
+    if not anonimo:
+        return f"{prefisso}: {errore}"
+    if isinstance(errore, FileExistsError):
+        motivo = "Il file esiste già. Scegliere un altro nome."
+    elif isinstance(errore, FileNotFoundError):
+        motivo = "Cartella di destinazione non trovata." if pdf else "File del caso non trovato."
+    elif isinstance(errore, PermissionError):
+        motivo = "Accesso negato. Verificare i permessi del file e della cartella."
+    else:
+        motivo = "Verificare il percorso e la disponibilità del file."
+    return f"{prefisso}: {motivo}"
+
+
 @server.tool()
 def calcola_pensione(
     percorso: str,
@@ -50,13 +66,21 @@ def calcola_pensione(
          Il PDF segue la stessa scelta di anonimato del risultato. Non sovrascrive.
     Le simulazioni sono indicative: requisiti e importi definitivi li stabilisce l'INPS.
     """
+    if formato not in ("sintesi", "testo", "json"):
+        return "Errore: formato non riconosciuto. Scegliere sintesi, testo o json."
     try:
+        data = date.fromisoformat(data_elaborazione) if data_elaborazione is not None else None
+    except (TypeError, ValueError):
+        return "Errore: data_elaborazione non valida. Usare AAAA-MM-GG."
+    try:
+        ipotesi = Ipotesi.da_percentuali(tasso_futuro, inflazione, data)
         caso = leggi_caso(percorso)
-        ipotesi = Ipotesi(tasso_capitalizzazione_futuro=tasso_futuro / 100, inflazione_futura=inflazione / 100)
-        if data_elaborazione:
-            ipotesi.data_elaborazione = date.fromisoformat(data_elaborazione)
         risultato = simula(caso, ipotesi)
-    except (OSError, ValueError, TypeError) as errore:
+    except OverflowError:
+        return "Errore: valori fuori intervallo. Verificare date, importi e tassi."
+    except OSError as errore:
+        return _errore_file(errore, anonimo)
+    except (ValueError, TypeError) as errore:
         return f"Errore: {errore}"
     if anonimo:
         risultato = anonimizza(risultato)
@@ -69,7 +93,9 @@ def calcola_pensione(
     from .prospetto import salva_pdf
     try:
         percorso_pdf = str(salva_pdf(risultato, pdf))
-    except (OSError, ValueError, ImportError) as errore:
+    except OSError as errore:
+        return _errore_file(errore, anonimo, pdf=True)
+    except (ValueError, ImportError) as errore:
         return f"Errore PDF: {errore}"
     if testo:
         return risposta + "\nPDF: " + percorso_pdf

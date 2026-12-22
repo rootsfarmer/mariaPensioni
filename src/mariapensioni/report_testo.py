@@ -8,9 +8,12 @@ from dataclasses import asdict
 from datetime import date
 
 from . import __version__
-from .date_utils import formatta_data, formatta_euro, formatta_mese, formatta_mesi, settimane_in_anni_mesi
+from .date_utils import (
+    formatta_data, formatta_euro, formatta_mese, formatta_mesi, formatta_settimane,
+    servizio_equivalente, settimane_in_anni_mesi,
+)
 from .grafici import grafici_situazione
-from .import_estratto import NOMI_FONDI
+from .import_estratto import CASSE_PUBBLICHE, NOMI_FONDI
 from .simulazione import Risultato
 
 LARGHEZZA_RIGA = 110  # le righe più lunghe vanno a capo, così si leggono in ogni finestra
@@ -146,8 +149,10 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     nome_gestione = c.gestione if c.gestione == "FPLD" else f"{NOMI_FONDI.get(c.gestione, c.gestione)} ({c.gestione})"
     a(f"  Gestione: {nome_gestione}    Primo contributo: {formatta_data(c.primo_contributo)}"
       f"    Sistema: {c.sistema}")
-    a(f"  Settimane al {formatta_data(c.data_riferimento)}: {_numero(c.settimane_totali, 0)} "
-      f"({settimane_in_anni_mesi(c.settimane_totali)}), di cui figurative {_numero(c.settimane_figurative, 0)}")
+    durata = (servizio_equivalente(c.settimane_totali) if c.gestione in CASSE_PUBBLICHE.values()
+              else settimane_in_anni_mesi(c.settimane_totali))
+    a(f"  Settimane al {formatta_data(c.data_riferimento)}: {formatta_settimane(c.settimane_totali)} "
+      f"({durata}), di cui figurative {formatta_settimane(c.settimane_figurative)}")
     if c.data_cessazione:
         a(f"  Cessazione dell'attività ipotizzata: {formatta_data(c.data_cessazione)}")
     elif c.settimane_annue_future <= 0:
@@ -181,11 +186,11 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
             if v.norma:
                 a(f"    Norma: {v.norma}")
         a("")
-    if r.avvisi:
-        a("IPOTESI E LIMITI DEL CALCOLO")
-        for v in r.avvisi:
-            a(f"  - {v}")
-        a("")
+    a("IPOTESI E LIMITI DEL CALCOLO")
+    a(f"  - {r.ipotesi.riepilogo()}")
+    for v in r.avvisi:
+        a(f"  - {v}")
+    a("")
     a("TABELLE NORMATIVE AGGIORNATE AL")
     for nome, d in r.aggiornamenti_tabelle.items():
         a(f"  {nome}: {formatta_data(d)}")

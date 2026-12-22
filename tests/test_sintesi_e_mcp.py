@@ -37,3 +37,40 @@ def test_server_mcp_anonimo_di_base():
     assert dati["esiti"][0]["lordo_mensile_13"] == 2109.07
     assert calcola_pensione("non_esiste.toml").startswith("Errore")
     assert "mariaPensioni" in calcola_pensione(MISTO, formato="testo", data_elaborazione="2026-12-17")
+
+
+@pytest.mark.parametrize("formato", ["csv", "", "formato_riservato"])
+def test_formato_ia_non_valido(formato, tmp_path):
+    pytest.importorskip("mcp")
+    from mariapensioni.server_mcp import calcola_pensione
+
+    pdf = tmp_path / "non_creare.pdf"
+    esito = calcola_pensione(MISTO, formato=formato, pdf=str(pdf))
+    assert esito.startswith("Errore") and "sintesi" in esito and not pdf.exists()
+
+
+def test_errore_file_anonimo_non_rivela_percorso(tmp_path):
+    pytest.importorskip("mcp")
+    from mariapensioni.server_mcp import calcola_pensione
+
+    mancante = str(tmp_path / "RISERVATO.toml")
+    esito = calcola_pensione(mancante)
+    assert esito.startswith("Errore") and "RISERVATO" not in esito
+    assert "RISERVATO" in calcola_pensione(mancante, anonimo=False)
+
+
+def test_errore_pdf_anonimo_non_rivela_percorso(tmp_path):
+    pytest.importorskip("mcp")
+    pytest.importorskip("reportlab")
+    from mariapensioni.server_mcp import calcola_pensione
+
+    esito = calcola_pensione(MISTO, pdf=str(tmp_path / "RISERVATO" / "prova.pdf"))
+    assert esito.startswith("Errore PDF") and "RISERVATO" not in esito
+
+
+def test_data_ia_non_valida_non_ripetuta():
+    pytest.importorskip("mcp")
+    from mariapensioni.server_mcp import calcola_pensione
+
+    esito = calcola_pensione(MISTO, data_elaborazione="RISERVATO")
+    assert esito.startswith("Errore") and "AAAA-MM-GG" in esito and "RISERVATO" not in esito

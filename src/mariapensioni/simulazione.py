@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from .avvisi import Avvisi
+from .avvisi import Avvisi, elenca_anni
 from .computo import computo_pertinente, condizioni_mancanti
-from .cumulo import EsitoCumulo, problema_dati_gs, valuta_cumulo
+from .cumulo import EsitoCumulo, _normalizza_gestione, problema_dati_gs, valuta_cumulo
 from .date_utils import eta_in_mesi
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
@@ -104,6 +104,12 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         caso.gestione == "GS" or caso.computo_gs or computo_pertinente(caso)
     ) else ""
     esiti = _esiti(caso, normativa, ipotesi, avvisi, problema_gs)
+    senza_dati = _anni_fpld_senza_dati(caso)
+    if senza_dati and any(e.importo_mensile is not None for e in esiti):
+        avvisi.aggiungi(
+            f"FPLD {elenca_anni(senza_dati)}: retribuzioni o settimane da completare. "
+            "La stima ordinaria può essere inferiore al dovuto."
+        )
     # 2. Domande da fare all'assistito e controlli da eseguire (solo quelli che servono).
     verifiche = elenca_verifiche(caso, esiti)
     # 3. Computo nella Gestione Separata: se è possibile, si rifà tutto il calcolo per confronto.
@@ -147,6 +153,19 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         esiti_computo=esiti_computo,
         esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione, ipotesi) if caso.periodi else [],
     )
+
+
+def _anni_fpld_senza_dati(caso: Caso) -> set[int]:
+    """Anni che il calcolo ordinario non può contare per intero, nei casi con i periodi elencati.
+
+    Il cumulo in questi casi si ferma. La stima ordinaria resta, ma va detto che è incompleta.
+    """
+    if caso.gestione != "FPLD" or not caso.periodi:
+        return set()
+    con_dati = {r.anno for r in caso.retribuzioni if _normalizza_gestione(r.gestione or caso.gestione) == "FPLD"}
+    nei_periodi = {a for p in caso.periodi if _normalizza_gestione(p.gestione) == "FPLD"
+                   for a in range(p.dal.year, p.al.year + 1)}
+    return set(caso.anni_incompleti_cumulo) | (nei_periodi - con_dati)
 
 
 def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi,

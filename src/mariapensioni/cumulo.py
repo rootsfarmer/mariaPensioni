@@ -12,11 +12,10 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date
 
-from .avvisi import elenca_anni
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, Ipotesi, PeriodoAssicurativo
-from .importi_cumulo import ImportoCumulo, calcola_importo, verifica_anni
+from .importi_cumulo import ImportoCumulo, calcola_importo, problemi_importazione, verifica_anni
 from .normativa import Durata, Normativa
 
 GESTIONI_SUPPORTATE = {"FPLD", "GS"}
@@ -92,18 +91,25 @@ def _mesi_periodo(periodo: PeriodoAssicurativo) -> set[int]:
 
 
 def problema_dati_gs(caso: Caso) -> str:
-    """Un anno senza reddito può mancare del tutto dalle retribuzioni importate."""
-    if caso.anni_incompleti_gs:
-        anni = elenca_anni(set(caso.anni_incompleti_gs))
-        return f"GS {anni}: verificare mesi, reddito, contributi e aliquota."
-    mesi = {m for p in caso.periodi if _normalizza_gestione(p.gestione) == "GS" for m in _mesi_periodo(p)}
-    if not mesi:
-        return "Mancano i periodi della GS."
-    righe = [r for r in caso.retribuzioni if _normalizza_gestione(r.gestione or caso.gestione) == "GS"]
-    try:
-        verifica_anni("GS", mesi, righe)
-    except ValueError as errore:
-        return str(errore)
+    """Il computo usa anche le retribuzioni FPLD, il calcolo della sola GS no."""
+    includi_fpld = caso.gestione == "FPLD" or (caso.computo_gs and any(
+        _normalizza_gestione(p.gestione) == "FPLD" for p in caso.periodi
+    ))
+    problema = problemi_importazione(caso, includi_fpld=includi_fpld)
+    if problema:
+        return problema
+    for gestione in (("GS", "FPLD") if includi_fpld else ("GS",)):
+        periodi = [p for p in caso.periodi if _normalizza_gestione(p.gestione) == gestione]
+        mesi, _, doppi = _insiemi_mesi(periodi)
+        if not mesi:
+            return f"Mancano i periodi della gestione {gestione}."
+        if doppi:
+            return f"{gestione}: verificare i periodi sovrapposti nella stessa gestione."
+        righe = [r for r in caso.retribuzioni if _normalizza_gestione(r.gestione or caso.gestione) == gestione]
+        try:
+            verifica_anni(gestione, mesi, righe)
+        except ValueError as errore:
+            return str(errore)
     return ""
 
 

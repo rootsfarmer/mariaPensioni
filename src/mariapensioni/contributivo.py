@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from math import isfinite
 
 from .avvisi import Avvisi
 from .date_utils import eta_in_mesi, formatta_mesi
@@ -245,6 +246,8 @@ def calcola_contributivo(
     eta_mesi = eta_in_mesi(caso.data_nascita, decorrenza)
     coefficiente = normativa.coefficiente_trasformazione(eta_mesi + mesi_eta_in_piu, anno_d, avvisi)
     importo_annuo = montante * coefficiente / 100
+    if not isfinite(importo_annuo):
+        raise ValueError("Proiezione fuori intervallo. Verificare importi e tasso futuro.")
     return CalcoloContributivo(
         decorrenza=decorrenza,
         eta_mesi=eta_mesi,

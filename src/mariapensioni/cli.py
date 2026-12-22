@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import date
 
@@ -34,7 +35,7 @@ def _crea_parser() -> argparse.ArgumentParser:
         "importa", help="trasforma l'estratto conto INPS (XML) in un file TOML del caso, da controllare e completare"
     )
     importa.add_argument("estratto", help="estratto conto in formato XML scaricato dal sito INPS")
-    importa.add_argument("-o", "--uscita", help="file TOML da creare (se manca, il caso viene stampato a video)")
+    importa.add_argument("-o", "--uscita", help="nuovo file TOML da creare senza sovrascrivere (altrimenti a video)")
     importa.add_argument(
         "--ecocert", help="ECOCERT in PDF della stessa persona: controlla le settimane con quelle certificate"
     )
@@ -95,9 +96,19 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError) as errore:
                 note.append(f"ECOCERT non usato: {errore}.")
         testo = dati_in_toml(dati, note)
-        if args.uscita:
-            with open(args.uscita, "w", encoding="utf-8") as f:
-                f.write(testo)
+        if args.uscita is not None:
+            try:
+                # Creazione esclusiva anche con due importazioni contemporanee.
+                # Su Linux la copia anagrafica è leggibile solo dal proprietario.
+                with open(args.uscita, "x", encoding="utf-8",
+                          opener=lambda nome, flags: os.open(nome, flags, 0o600)) as f:
+                    f.write(testo)
+            except FileExistsError:
+                print("Il file esiste già. Scegliere un altro nome per il caso TOML.", file=sys.stderr)
+                return 2
+            except OSError as errore:
+                print(f"Impossibile salvare il caso TOML: {errore}", file=sys.stderr)
+                return 2
             print(f"Caso salvato in {args.uscita}. Controllarlo e completarlo prima del calcolo.")
             for n in note:
                 print(f"- {n}")
@@ -112,14 +123,12 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, TypeError) as errore:
             print(f"Errore nel file del caso: {errore}", file=sys.stderr)
             return 2
-        ipotesi = Ipotesi(
-            tasso_capitalizzazione_futuro=args.tasso_futuro / 100,
-            inflazione_futura=args.inflazione / 100,
-        )
-        if args.data_elaborazione:
-            ipotesi.data_elaborazione = args.data_elaborazione
         try:
+            ipotesi = Ipotesi.da_percentuali(args.tasso_futuro, args.inflazione, args.data_elaborazione)
             risultato = simula(caso, ipotesi)
+        except OverflowError:
+            print("Errore: valori fuori intervallo. Verificare date, importi e tassi.", file=sys.stderr)
+            return 2
         except ValueError as errore:
             print(f"Errore: {errore}", file=sys.stderr)
             return 2

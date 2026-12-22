@@ -88,6 +88,22 @@ def test_importo_assente_non_diventa_zero(tmp_path):
     assert "Da verificare" in leggi(salva_pdf(r, tmp_path / "senza-date.pdf"))[0]
 
 
+@pytest.mark.parametrize("diretto", [True, False])
+def test_computo_sospeso_spiegato_una_volta(tmp_path, diretto):
+    from mariapensioni.anonimo import anonimizza
+    from test_importi_cumulo import caso, IPOTESI
+
+    c = caso()
+    c.settimane_gestione_separata = 104
+    c.computo_gs = diretto
+    c.anni_incompleti_cumulo = [2008]
+    c.anni_incompleti_gs = [2024]
+    r = anonimizza(simula(c, IPOTESI))
+    testo = " ".join(leggi(salva_pdf(r, tmp_path / "computo.pdf")))
+    assert testo.count("Computo sospeso") == 1
+    assert "FPLD 2008" in testo and "GS 2024" in testo
+
+
 def test_mcp_pdf(tmp_path):
     pytest.importorskip("mcp")
     from mariapensioni.server_mcp import calcola_pensione

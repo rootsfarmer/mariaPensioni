@@ -46,9 +46,11 @@ def verifica_anni(gestione: str, mesi: set[int], proprie: list[AnnoRetributivo])
     for anno, numero in sorted(attesi.items()):
         if anno not in settimane:
             raise ValueError(f"{gestione}: manca la retribuzione del {anno}.")
-        previste = numero * SETTIMANE_ANNO / 12
-        # Dall'estratto i mesi si ricavano dalle settimane per difetto: lo scarto resta sotto un mese.
-        if abs(settimane[anno] - previste) >= SETTIMANE_ANNO / 12 or settimane[anno] > SETTIMANE_ANNO + 0.01:
+        # Confrontare direttamente i due estremi: sottraendo settimane frazionarie
+        # uno scarto di un mese esatto può risultare appena sotto la soglia.
+        minimo = (numero - 1) * SETTIMANE_ANNO / 12
+        massimo = (numero + 1) * SETTIMANE_ANNO / 12
+        if not minimo < settimane[anno] < massimo or settimane[anno] > SETTIMANE_ANNO + 0.01:
             raise ValueError(f"{gestione} {anno}: settimane non coerenti con i mesi dichiarati.")
 
     return settimane
@@ -69,6 +71,21 @@ def _posizione(caso: Caso, gestione: str, mesi: set[int], righe: list[AnnoRetrib
                 retribuzioni=proprie, settimane_annue_future=0)
 
 
+def problemi_importazione(caso: Caso, *, includi_fpld: bool) -> str:
+    """Un totale annuo positivo può coprire solo parte dei periodi importati."""
+    problemi = []
+    if includi_fpld:
+        disoccupazione = set(caso.anni_disoccupazione_fpld)
+        altri = set(caso.anni_incompleti_cumulo) - disoccupazione
+        if disoccupazione:
+            problemi.append(f"FPLD {elenca_anni(disoccupazione)}: disoccupazione senza retribuzione.")
+        if altri:
+            problemi.append(f"FPLD {elenca_anni(altri)}: completare retribuzioni e settimane.")
+    if caso.anni_incompleti_gs:
+        problemi.append(f"GS {elenca_anni(set(caso.anni_incompleti_gs))}: verificare mesi, reddito, contributi e aliquota.")
+    return " ".join(problemi)
+
+
 def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, set[int]],
                     decorrenza: date, normativa: Normativa, ipotesi: Ipotesi) -> ImportoCumulo:
     if caso.contributivo_integrale:
@@ -77,17 +94,9 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
         raise ValueError("Verificare i periodi rispetto a nascita e decorrenza.")
     if min(mesi["GS"]) // 12 < INIZIO_CONTRIBUTIVO.year:
         raise ValueError("GS prima del 1996: riscatti non gestiti nel calcolo in cumulo.")
-    problemi = []
-    disoccupazione = set(caso.anni_disoccupazione_fpld)
-    altri = set(caso.anni_incompleti_cumulo) - disoccupazione
-    if disoccupazione:
-        problemi.append(f"FPLD {elenca_anni(disoccupazione)}: disoccupazione senza retribuzione.")
-    if altri:
-        problemi.append(f"FPLD {elenca_anni(altri)}: completare retribuzioni e settimane.")
-    if caso.anni_incompleti_gs:
-        problemi.append(f"GS {elenca_anni(set(caso.anni_incompleti_gs))}: verificare mesi, reddito, contributi e aliquota.")
+    problemi = problemi_importazione(caso, includi_fpld=True)
     if problemi:
-        raise ValueError(" ".join(problemi))
+        raise ValueError(problemi)
     # Senza GS ante 1996 l'anzianità complessiva a quella data è tutta nel FPLD.
     f = _posizione(caso, "FPLD", mesi["FPLD"], righe)
     g = _posizione(caso, "GS", mesi["GS"], righe)

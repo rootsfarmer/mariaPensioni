@@ -8,6 +8,7 @@ Il test fallisce se trova, nei file del progetto:
 Se un contributo lo fa fallire, va corretto togliendo il dato: non si disattiva il test.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -20,9 +21,13 @@ EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 
 
 def file_del_progetto():
-    for percorso in RADICE.rglob("*"):
-        if percorso.is_file() and not CARTELLE_ESCLUSE.intersection(percorso.relative_to(RADICE).parts):
-            if not any(parte.endswith(".egg-info") for parte in percorso.parts):
+    # Evitare di percorrere .venv e .git per poi scartare ogni singolo file.
+    # Sui dischi Windows montati in WSL anche solo leggere i metadati è costoso.
+    for radice, cartelle, file in os.walk(RADICE):
+        cartelle[:] = [c for c in cartelle if c not in CARTELLE_ESCLUSE and not c.endswith(".egg-info")]
+        for nome in file:
+            percorso = Path(radice) / nome
+            if percorso.is_file():
                 yield percorso
 
 
