@@ -52,6 +52,10 @@ def _crea_parser() -> argparse.ArgumentParser:
     formati.add_argument("--json", action="store_true", help="risultato in formato JSON")
     formati.add_argument("--opzioni", action="store_true", help="confronto in JSON, in ordine di decorrenza")
     calcola.add_argument("--pdf", metavar="FILE", help="salva anche il prospetto in un nuovo file .pdf")
+    calcola.add_argument(
+        "--dati-anagrafici", action="store_true",
+        help="con --pdf, riporta nome e data di nascita nella prima pagina (non con --anonimo)",
+    )
     calcola.add_argument("--dettaglio", action="store_true", help="mostra il montante anno per anno")
     formati.add_argument(
         "--sintesi", action="store_true",
@@ -122,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.comando == "ecocert":
         return _mostra_ecocert(args)
     if args.comando == "calcola":
+        if args.dati_anagrafici and (args.anonimo or args.pdf is None):
+            print("Errore: --dati-anagrafici richiede --pdf e non si usa con --anonimo.", file=sys.stderr)
+            return 2
         try:
             caso = leggi_caso(args.caso)
         except (OSError, ValueError, TypeError) as errore:
@@ -141,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.pdf is not None:
             from .prospetto import salva_pdf
             try:
-                salva_pdf(risultato, args.pdf)
+                salva_pdf(risultato, args.pdf, args.dati_anagrafici)
             except (OSError, ValueError, ImportError) as errore:
                 print(f"Errore PDF: {descrizione(errore, args.anonimo, pdf=True)}", file=sys.stderr)
                 return 2

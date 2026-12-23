@@ -28,7 +28,7 @@ echo   mariaPensioni - dedicato a Maria Linciano
 echo.
 echo   Trascinare qui dentro l'estratto conto INPS in XML e premere Invio.
 echo   Scrivere E e premere Invio per vedere un caso di esempio.
-echo   Scrivere P e premere Invio per creare un prospetto PDF anonimo.
+echo   Scrivere P e premere Invio per creare un prospetto PDF.
 echo   Premere solo Invio per uscire.
 echo ========================================================================
 set "FILE="
@@ -52,6 +52,12 @@ set "DEST="
 set /p "DEST=Percorso completo del nuovo PDF, fuori dal progetto (Invio annulla): "
 if not defined DEST goto chiedi
 set "DEST=%DEST:"=%"
-"%PROGRAMMA%" calcola "%FILE%" --anonimo --pdf "%DEST%"
+REM Senza una S esplicita il PDF resta anonimo.
+set "MODO=--anonimo"
+set "NOME="
+set /p "NOME=Riportare nome e data di nascita? S per si', solo Invio per un PDF anonimo: "
+if defined NOME set "NOME=%NOME:"=%"
+if /i "%NOME%"=="S" set "MODO=--dati-anagrafici"
+"%PROGRAMMA%" calcola "%FILE%" %MODO% --pdf "%DEST%"
 if not errorlevel 1 echo Prospetto salvato in "%DEST%"
 goto chiedi

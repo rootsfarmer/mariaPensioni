@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import unicodedata
 from io import BytesIO
 from pathlib import Path
 
@@ -24,10 +25,24 @@ def euro(valore):
     return numero(valore) + " €"
 
 
+def nome_stampabile(nome):
+    """I caratteri del PDF coprono l'alfabeto occidentale. Una č diventa c, come negli archivi INPS."""
+    nome = " ".join((nome or "").split()) or "Non indicato"
+    try:
+        nome.encode("cp1252")
+    except UnicodeEncodeError:
+        nome = "".join(x for x in unicodedata.normalize("NFKD", nome) if not unicodedata.combining(x))
+        try:
+            nome.encode("cp1252")
+        except UnicodeEncodeError:
+            raise ValueError("Il nome contiene caratteri non disponibili nel PDF. Scriverlo in caratteri latini.") from None
+    return nome
+
+
 class Prospetto:
     """Coordinate in punti dal bordo superiore. Ogni sezione gestisce il salto pagina."""
 
-    def __init__(self, r, uscita):
+    def __init__(self, r, uscita, dati_anagrafici=False):
         from reportlab.lib.colors import HexColor
         from reportlab.lib.pagesizes import A4
         from reportlab.pdfgen.canvas import Canvas
@@ -38,6 +53,7 @@ class Prospetto:
         self.c.setTitle("mariaPensioni | Prospetto previdenziale")
         self.c.setAuthor("mariaPensioni")
         self.r = r
+        self.dati_anagrafici = dati_anagrafici
         self.voci = alternative(r)
         # La prima decorrenza può avere solo il diritto, senza un importo calcolato.
         self.voce_dettaglio = next((v for v in self.voci if v.mensile is not None), None)
@@ -102,12 +118,28 @@ class Prospetto:
 
     def intestazione_opzioni(self):
         self.pagina("Quadro comparativo", "Opzioni di pensionamento")
-        self.testo(40, 116, "Importi lordi stimati su 13 mensilità, in ordine di decorrenza.", 10.5, GRIGIO)
-        self.fondo(40, 136, 515, 28, CHIARO)
+        y = 116
+        if self.dati_anagrafici and self.n == 1:
+            self.riquadro_anagrafico()
+            y += 58
+        self.testo(40, y, "Importi lordi stimati su 13 mensilità, in ordine di decorrenza.", 10.5, GRIGIO)
+        self.fondo(40, y+20, 515, 28, CHIARO)
         for x, titolo in [(48, "Prestazione e gestione"), (245, "Maturazione"), (319, "Decorrenza"),
                           (459, "Lordo mensile"), (547, "Lordo annuo")]:
-            self.testo(x, 154, titolo, 9.5, BLU, GRASSETTO, x > 380)
-        self.y = 164
+            self.testo(x, y+38, titolo, 9.5, BLU, GRASSETTO, x > 380)
+        self.y = y + 48
+
+    def riquadro_anagrafico(self):
+        """Solo su richiesta e solo nella prima pagina."""
+        self.c.setStrokeColor(self.colore(LINEA))
+        self.c.setLineWidth(.8)
+        self.c.rect(40, self.h - 148, 515, 42, fill=0, stroke=1)
+        for x, titolo, valore, limite in [
+            (52, "Nominativo", nome_stampabile(self.r.caso.nome), 350),
+            (424, "Data di nascita", f"{self.r.caso.data_nascita:%d/%m/%Y}", 120),
+        ]:
+            self.testo(x, 121, titolo, 8.5, GRIGIO)
+            self.testo(x, 138, valore, 11.5, TESTO, GRASSETTO, limite=limite)
 
     def riga_opzione(self, a, gruppo, mensile):
         if self.y + 46 > 760:
@@ -368,14 +400,19 @@ class Prospetto:
         self.c.save()
 
 
-def salva_pdf(risultato: Risultato, percorso: str | Path) -> Path:
-    """Scrive solo a generazione riuscita. Creazione esclusiva anche con due agenti simultanei."""
+def salva_pdf(risultato: Risultato, percorso: str | Path, dati_anagrafici: bool = False) -> Path:
+    """Scrive solo a generazione riuscita. Creazione esclusiva anche con due agenti simultanei.
+
+    `dati_anagrafici`: aggiunge nome e data di nascita alla prima pagina.
+    """
+    if dati_anagrafici and risultato.anonimo:
+        raise ValueError("Il prospetto anonimo non può contenere nome e data di nascita.")
     destinazione = Path(percorso).absolute()
     if destinazione.suffix.lower() != ".pdf":
         raise ValueError("Indicare un nuovo file con estensione .pdf.")
     memoria = BytesIO()
     try:
-        Prospetto(risultato, memoria).genera()
+        Prospetto(risultato, memoria, dati_anagrafici).genera()
     except ImportError as errore:
         raise ImportError('Installare le dipendenze PDF con pip install -e ".[pdf]".') from errore
     try:

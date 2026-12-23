@@ -29,7 +29,7 @@ leggi_percorso() {
     [[ -n "$percorso" ]]
 }
 
-printf '%s\n' "mariaPensioni · Linux" "E per un esempio, P per un PDF anonimo, Invio per uscire."
+printf '%s\n' "mariaPensioni · Linux" "E per un esempio, P per un PDF, Invio per uscire."
 while leggi_percorso "File XML o TOML, E o P: "; do
     case "$percorso" in
         [Ee]) "$programma" calcola "$base/esempi/sistema_misto.toml" ;;
@@ -38,7 +38,12 @@ while leggi_percorso "File XML o TOML, E o P: "; do
             caso=$percorso
             [[ "$caso" == [Ee] ]] && caso="$base/esempi/cumulo.toml"
             leggi_percorso "Nuovo file PDF fuori dal progetto (Invio annulla): " || continue
-            "$programma" calcola --anonimo --pdf "$percorso" -- "$caso" ;;
+            pdf=$percorso
+            # Senza una S esplicita il PDF resta anonimo.
+            modo=--anonimo
+            leggi_percorso "Riportare nome e data di nascita? S per sì, Invio per un PDF anonimo: " &&
+                [[ "$percorso" == [Ss] ]] && modo=--dati-anagrafici
+            "$programma" calcola "$modo" --pdf "$pdf" -- "$caso" ;;
         *) "$programma" calcola -- "$percorso" ;;
     esac
 done

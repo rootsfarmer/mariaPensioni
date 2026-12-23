@@ -39,6 +39,7 @@ def calcola_pensione(
     inflazione: float = 1.5,
     tasso_futuro: float = 3.0,
     pdf: str | None = None,
+    dati_anagrafici: bool = False,
 ) -> str:
     """Verifica il diritto alle pensioni INPS e stima l'importo (mariaPensioni).
 
@@ -51,11 +52,15 @@ def calcola_pensione(
     inflazione, tasso_futuro: ipotesi in percentuale (1,5 e 3,0 predefinite).
     pdf: percorso locale di un nuovo file .pdf. Restituisce anche il percorso salvato.
          Il PDF segue la stessa scelta di anonimato del risultato. Non sovrascrive.
+    dati_anagrafici: True riporta nome e data di nascita nella prima pagina del PDF. Solo se
+         l'utente lo chiede, con pdf e anonimo=False. In quel caso anche la risposta non è anonima.
     Le simulazioni sono indicative: requisiti e importi definitivi li stabilisce l'INPS.
     """
     formati = {"sintesi": sintesi_json, "opzioni": opzioni_json, "testo": resoconto_testo, "json": resoconto_json}
     if formato not in formati:
         return "Errore: formato non riconosciuto. Scegliere sintesi, opzioni, testo o json."
+    if dati_anagrafici and (anonimo or pdf is None):
+        return "Errore: dati_anagrafici richiede pdf e anonimo=False."
     try:
         data = date.fromisoformat(data_elaborazione) if data_elaborazione is not None else None
     except (TypeError, ValueError):
@@ -77,7 +82,7 @@ def calcola_pensione(
     import json
     from .prospetto import salva_pdf
     try:
-        percorso_pdf = str(salva_pdf(risultato, pdf))
+        percorso_pdf = str(salva_pdf(risultato, pdf, dati_anagrafici))
     except (OSError, ValueError, ImportError) as errore:
         return f"Errore PDF: {descrizione(errore, anonimo, pdf=True)}"
     if testo:

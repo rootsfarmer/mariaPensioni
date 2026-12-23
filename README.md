@@ -95,7 +95,7 @@ bash avvia_mariapensioni.sh
 ```
 
 Ai successivi avvii basta `bash avvia_mariapensioni.sh`. Con **E** si prova
-un esempio e con **P** si crea un PDF anonimo. Digitare il percorso Linux
+un esempio e con **P** si crea un PDF. Digitare il percorso Linux
 del file, anche con spazi. In WSL il disco G si trova sotto `/mnt/g`.
 Per usare i comandi direttamente, senza menu, si può scrivere ad esempio
 `bash avvia_mariapensioni.sh calcola esempi/cumulo.toml --anonimo --sintesi`.
@@ -203,7 +203,7 @@ Gli esiti di cumulo con diritto e decorrenza contengono `importo` oppure `motivo
 ### Prospetto PDF su Windows e Linux
 
 Installare l'opzione `pdf` indicata sopra. Su Windows si può scegliere **P** in
-`avvia_mariapensioni.bat` per salvare un PDF anonimo. Per provare il cumulo scegliere poi **E**.
+`avvia_mariapensioni.bat` per salvare un PDF. Per provare il cumulo scegliere poi **E**.
 Su entrambi i sistemi, da terminale, con una cartella di destinazione già esistente:
 
 ```sh
@@ -221,6 +221,18 @@ i valori completi. Le pagine aumentano per carriere lunghe o con molti avvisi.
 Il programma conserva il formato di risposta scelto anche con `--pdf`. Non sovrascrive
 file esistenti. Usare un nome neutro e salvare fuori dal progetto. Anche il prospetto
 anonimo contiene retribuzioni e contributi, da custodire con cura.
+
+Per consegnare il prospetto alla persona interessata si possono riportare nome e data
+di nascita nella prima pagina. Nel menu rispondere **S** alla domanda, con il solo Invio
+il PDF resta anonimo. Da terminale:
+
+```sh
+mariapensioni calcola esempi/cumulo.toml --pdf "../prospetto-nominativo.pdf" --dati-anagrafici
+```
+
+L'opzione non si può usare con `--anonimo`. Senza `--dati-anagrafici` il PDF non riporta
+nome e data di nascita. Per un'IA lo stesso parametro è `dati_anagrafici`, da usare con
+`"anonimo": false` e solo se richiesto, perché anche la risposta conterrà i dati della persona.
 
 ### Uso da parte di un'IA
 

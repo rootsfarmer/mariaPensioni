@@ -36,3 +36,15 @@ def test_menu_linux(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "mariaPensioni" in r.stdout
     assert pdf.read_bytes().startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("risposta,nominativo", [("S", True), ("", False), ("n", False)])
+def test_menu_linux_dati_anagrafici(tmp_path, risposta, nominativo):
+    pytest.importorskip("reportlab")
+    PdfReader = pytest.importorskip("pypdf").PdfReader
+    pdf = tmp_path / "prospetto.pdf"
+    r = avvia(tmp_path, ingresso=f'P\nE\n"{pdf}"\n{risposta}\n\n')
+    assert r.returncode == 0, r.stderr
+    pagina = PdfReader(pdf).pages[0].extract_text()
+    assert ("Nominativo" in pagina) is nominativo
+    assert ("Prospetto anonimo" in pagina) is not nominativo

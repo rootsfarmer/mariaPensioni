@@ -185,3 +185,69 @@ def test_metadati_e_paginazione(tmp_path):
     assert "Verifica 59" in " ".join(pagine)
     assert all(f"Pagina {n}" in p for n, p in enumerate(pagine, 1))
     assert len(pagine) > 5
+
+
+def test_riquadro_anagrafico_solo_su_richiesta(tmp_path, capsys):
+    caso = ESEMPI / "cumulo.toml"
+    c = leggi_caso(caso)
+    nascita = c.data_nascita.strftime("%d/%m/%Y")
+    args = ["calcola", str(caso), "--data-elaborazione", DATA, "--sintesi", "--pdf"]
+    assert main(args + [str(tmp_path / "senza.pdf")]) == 0
+    assert main(args + [str(tmp_path / "con.pdf"), "--dati-anagrafici"]) == 0
+    senza, con = leggi(tmp_path / "senza.pdf"), leggi(tmp_path / "con.pdf")
+    assert "Nominativo" not in " ".join(senza) and nascita not in " ".join(senza)
+    assert c.nome in con[0] and nascita in con[0]
+    assert con[0].index(c.nome) < con[0].index("Prestazione e gestione")
+    # I dati personali restano nella sola prima pagina, il resto del prospetto non cambia.
+    assert not any(c.nome in p or nascita in p for p in con[1:])
+    assert con[1:] == senza[1:]
+    # Il nome non finisce nelle proprietà del file.
+    assert c.nome not in str(PdfReader(tmp_path / "con.pdf").metadata)
+
+
+@pytest.mark.parametrize("extra", [["--pdf", "x.pdf", "--anonimo"], []])
+def test_dati_anagrafici_senza_anonimo_e_con_pdf(extra, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["calcola", str(ESEMPI / "cumulo.toml"), "--dati-anagrafici", *extra]) == 2
+    uscita = capsys.readouterr()
+    assert not uscita.out and "--dati-anagrafici" in uscita.err
+    assert not list(tmp_path.iterdir())
+
+
+def test_risultato_anonimo_rifiuta_i_dati_anagrafici(tmp_path):
+    from mariapensioni.anonimo import anonimizza
+
+    r = simula(leggi_caso(ESEMPI / "cumulo.toml"), Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    with pytest.raises(ValueError, match="anonimo"):
+        salva_pdf(anonimizza(r), tmp_path / "x.pdf", dati_anagrafici=True)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("nome,atteso", [
+    ("D'AMICÒ NICOLÒ", "D'AMICÒ NICOLÒ"), ("Časo\nProvać", "Caso Provac"),
+    ("Esempio " * 12, ("Esempio " * 12).strip()), (None, "Non indicato"),
+])
+def test_nomi_nel_riquadro(nome, atteso, tmp_path):
+    caso = leggi_caso(ESEMPI / "cumulo.toml")
+    caso.nome = nome
+    r = simula(caso, Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    assert atteso in leggi(salva_pdf(r, tmp_path / "x.pdf", dati_anagrafici=True))[0]
+
+
+def test_nome_non_scrivibile_segnalato(tmp_path):
+    caso = leggi_caso(ESEMPI / "cumulo.toml")
+    caso.nome = "Пример"
+    r = simula(caso, Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    with pytest.raises(ValueError, match="caratteri latini"):
+        salva_pdf(r, tmp_path / "x.pdf", dati_anagrafici=True)
+    assert not list(tmp_path.iterdir())
+
+
+def test_dati_anagrafici_mcp(tmp_path):
+    calcola = pytest.importorskip("mariapensioni.server_mcp").calcola_pensione
+    caso, pdf = str(ESEMPI / "cumulo.toml"), tmp_path / "x.pdf"
+    assert calcola(caso, pdf=str(pdf), dati_anagrafici=True).startswith("Errore")
+    assert calcola(caso, anonimo=False, dati_anagrafici=True).startswith("Errore")
+    assert not pdf.exists()
+    assert json.loads(calcola(caso, anonimo=False, pdf=str(pdf), dati_anagrafici=True))["pdf"] == str(pdf)
+    assert "Nominativo" in leggi(pdf)[0]
