@@ -89,8 +89,22 @@ def _caso_con_sigle(caso: Caso) -> Caso:
                    contributi_per_anno=[con_sigla(r) for r in caso.contributi_per_anno])
 
 
+def _fino_all_estratto(caso: Caso) -> tuple[Caso, set[int]]:
+    """Toglie le righe degli anni successivi all'estratto e restituisce quali anni erano.
+
+    Il futuro si indica con i campi appositi. Se le righe restassero, il calcolo non le
+    userebbe ma i controlli su periodi e gestioni potrebbero sospendere un importo corretto.
+    """
+    ultimo = caso.data_riferimento.year
+    oltre = {x.anno for x in (*caso.retribuzioni, *caso.contributi_per_anno) if x.anno > ultimo}
+    if not oltre:
+        return caso, oltre
+    return replace(caso, retribuzioni=[x for x in caso.retribuzioni if x.anno <= ultimo],
+                   contributi_per_anno=[x for x in caso.contributi_per_anno if x.anno <= ultimo]), oltre
+
+
 def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | None = None) -> Risultato:
-    caso = _caso_con_sigle(caso)
+    caso, oltre = _fino_all_estratto(_caso_con_sigle(caso))
     ipotesi = ipotesi or Ipotesi()
     normativa = normativa or Normativa()
     avvisi = Avvisi()
@@ -140,8 +154,6 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
     if incoerenti:
         avvisi.aggiungi(f"FPLD {elenca_anni(incoerenti)}: controllare i periodi sovrapposti o le settimane "
                         "non coerenti con i mesi dichiarati. La stima ordinaria può risentirne.")
-    # Il calcolo legge l'estratto fino alla sua data. Il futuro si indica con i campi appositi.
-    oltre = {x.anno for x in (*caso.retribuzioni, *caso.contributi_per_anno) if x.anno > caso.data_riferimento.year}
     if oltre:
         avvisi.aggiungi(f"Dati del {elenca_anni(oltre)} successivi alla data dell'estratto: non calcolati. Aggiornare "
                         "data_riferimento oppure usare retribuzione_annua_futura e settimane_annue_future.")

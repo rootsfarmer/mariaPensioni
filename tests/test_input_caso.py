@@ -144,3 +144,20 @@ def test_anno_successivo_all_estratto_segnalato(dati):
     # Il dato non entra nel calcolo: l'importo resta uguale e l'avviso lo dice.
     assert [e.importo_mensile for e in dopo.esiti] == [e.importo_mensile for e in prima.esiti]
     assert any(a.startswith(f"Dati del {anno} successivi alla data dell'estratto") for a in dopo.avvisi)
+
+
+@pytest.mark.parametrize("esempio,gestione", [("cumulo", "FPLD"), ("cumulo", "GS"), ("cumulo", "ART"),
+                                              ("enti_locali", "CPDEL"), ("stato", "CTPS")])
+def test_riga_successiva_all_estratto_non_sospende_gli_importi(esempio, gestione):
+    def importi(d):
+        r = simula(caso_da_dizionario(d), Ipotesi(data_elaborazione=date(2026, 4, 1)))
+        return ([e.importo_mensile for e in r.esiti], [e.importo for e in r.esiti_cumulo],
+                any("successivi alla data dell'estratto" in a for a in r.avvisi))
+
+    dati = tomllib.loads((ESEMPI / f"{esempio}.toml").read_text(encoding="utf-8"))
+    ordinari, cumulo, avviso = importi(dati)
+    assert not avviso and (any(ordinari) or any(cumulo))
+    dati.setdefault("retribuzioni", []).append(
+        {"anno": 2027, "gestione": gestione, "imponibile": 11000.0, "settimane": 52, "aliquota": 25.0})
+    dati.setdefault("contributi", []).append({"anno": 2027, "gestione": gestione, "effettive": 52})
+    assert importi(dati) == (ordinari, cumulo, True)

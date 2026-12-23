@@ -224,8 +224,8 @@ def test_risultato_anonimo_rifiuta_i_dati_anagrafici(tmp_path):
 
 
 @pytest.mark.parametrize("nome,atteso", [
-    ("D'AMICÒ NICOLÒ", "D'AMICÒ NICOLÒ"), ("Časo\nProvać", "Caso Provac"),
-    ("Esempio " * 12, ("Esempio " * 12).strip()), (None, "Non indicato"),
+    ("D'AMICÒ NICOLÒ", "D'AMICÒ NICOLÒ"), ("Časo\nProvać", "Caso Provac"), ("Časò Provać", "Casò Provac"), ("Caso\u0300 Prova", "Casò Prova"),
+    ("Esempio " * 6, ("Esempio " * 6).strip()), (None, "Non indicato"),
 ])
 def test_nomi_nel_riquadro(nome, atteso, tmp_path):
     caso = leggi_caso(ESEMPI / "cumulo.toml")
@@ -234,11 +234,24 @@ def test_nomi_nel_riquadro(nome, atteso, tmp_path):
     assert atteso in leggi(salva_pdf(r, tmp_path / "x.pdf", dati_anagrafici=True))[0]
 
 
-def test_nome_non_scrivibile_segnalato(tmp_path):
+def test_nome_lungo_su_due_righe_leggibili(tmp_path):
     caso = leggi_caso(ESEMPI / "cumulo.toml")
-    caso.nome = "Пример"
+    caso.nome = "Zeta Esempio " * 9
     r = simula(caso, Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
-    with pytest.raises(ValueError, match="caratteri latini"):
+    corpi = []
+    pagina = PdfReader(salva_pdf(r, tmp_path / "x.pdf", dati_anagrafici=True)).pages[0]
+    pagina.extract_text(visitor_text=lambda t, cm, tm, font, pt: corpi.append(pt) if "Zeta" in t else None)
+    assert corpi and min(corpi) >= 8.5
+    assert pagina.extract_text().count("Zeta Esempio") == 9
+
+
+@pytest.mark.parametrize("nome,messaggio", [("Пример", "caratteri latini"), ("Zeta Esempio " * 30, "troppo lungo"),
+                                            ("W" * 80, "troppo lungo")])
+def test_nome_non_scrivibile_segnalato(nome, messaggio, tmp_path):
+    caso = leggi_caso(ESEMPI / "cumulo.toml")
+    caso.nome = nome
+    r = simula(caso, Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    with pytest.raises(ValueError, match=messaggio):
         salva_pdf(r, tmp_path / "x.pdf", dati_anagrafici=True)
     assert not list(tmp_path.iterdir())
 

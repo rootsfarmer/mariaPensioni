@@ -26,17 +26,21 @@ def euro(valore):
 
 
 def nome_stampabile(nome):
-    """I caratteri del PDF coprono l'alfabeto occidentale. Una č diventa c, come negli archivi INPS."""
-    nome = " ".join((nome or "").split()) or "Non indicato"
-    try:
-        nome.encode("cp1252")
-    except UnicodeEncodeError:
-        nome = "".join(x for x in unicodedata.normalize("NFKD", nome) if not unicodedata.combining(x))
+    """I caratteri del PDF coprono l'alfabeto occidentale. Una č diventa c, una è resta è."""
+    def lettera(x):
         try:
-            nome.encode("cp1252")
+            x.encode("cp1252")
+            return x
         except UnicodeEncodeError:
-            raise ValueError("Il nome contiene caratteri non disponibili nel PDF. Scriverlo in caratteri latini.") from None
-    return nome
+            semplice = unicodedata.normalize("NFKD", x)[0]
+            if semplice == x or not semplice.isascii():
+                raise ValueError("Il nome contiene caratteri non disponibili nel PDF. "
+                                 "Scriverlo in caratteri latini.") from None
+            return semplice
+
+    # NFC unisce lettera e accento quando arrivano separati.
+    nome = " ".join(unicodedata.normalize("NFC", nome or "").split()) or "Non indicato"
+    return "".join(lettera(x) for x in nome)
 
 
 class Prospetto:
@@ -131,15 +135,23 @@ class Prospetto:
 
     def riquadro_anagrafico(self):
         """Solo su richiesta e solo nella prima pagina."""
+        from reportlab.lib.utils import simpleSplit
+
         self.c.setStrokeColor(self.colore(LINEA))
         self.c.setLineWidth(.8)
         self.c.rect(40, self.h - 148, 515, 42, fill=0, stroke=1)
-        for x, titolo, valore, limite in [
-            (52, "Nominativo", nome_stampabile(self.r.caso.nome), 350),
-            (424, "Data di nascita", f"{self.r.caso.data_nascita:%d/%m/%Y}", 120),
-        ]:
-            self.testo(x, 121, titolo, 8.5, GRIGIO)
-            self.testo(x, 138, valore, 11.5, TESTO, GRASSETTO, limite=limite)
+        self.testo(52, 121, "Nominativo", 8.5, GRIGIO)
+        self.testo(424, 121, "Data di nascita", 8.5, GRIGIO)
+        self.testo(424, 138, f"{self.r.caso.data_nascita:%d/%m/%Y}", 11.5, TESTO, GRASSETTO)
+        # Un nome molto lungo va su due righe, senza scendere a caratteri illeggibili.
+        nome = nome_stampabile(self.r.caso.nome)
+        righe, corpo = [nome], 11.5
+        if self.c.stringWidth(nome, GRASSETTO, 9) > 350:
+            righe, corpo = simpleSplit(nome, GRASSETTO, 8.5, 350), 8.5
+        if len(righe) > 2 or any(self.c.stringWidth(s, GRASSETTO, 8.5) > 350 for s in righe):
+            raise ValueError("Il nome è troppo lungo per il riquadro del PDF.")
+        for y, riga in zip([138] if len(righe) == 1 else [132.5, 143], righe):
+            self.testo(52, y, riga, corpo, TESTO, GRASSETTO, limite=350)
 
     def riga_opzione(self, a, gruppo, mensile):
         if self.y + 46 > 760:
