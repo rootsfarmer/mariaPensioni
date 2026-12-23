@@ -1,7 +1,7 @@
 """Diritto e importi in cumulo e totalizzazione.
 
-Il calcolo usa periodi mensili espliciti. Il cumulo copre FPLD, artigiani, commercianti e
-Gestione Separata; la totalizzazione per ora solo FPLD e Gestione Separata.
+Il calcolo usa periodi mensili espliciti e copre FPLD, artigiani, commercianti e
+Gestione Separata.
 Le regole sono lette da ``dati/cumulo.toml``; i casi fuori perimetro si fermano
 con ``da_verificare``.
 """
@@ -17,7 +17,7 @@ from datetime import date
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, Ipotesi, PeriodoAssicurativo
-from .importi_cumulo import AUTONOMI, ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
+from .importi_cumulo import ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
 from .normativa import Durata, Normativa
 
 # Gestioni del cumulo, con il nome esteso per le note. L'ordine è quello di lettura.
@@ -337,11 +337,6 @@ def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumul
         if (caso.pensione_diretta and codice.startswith(("cumulo", "totalizzazione"))):
             esiti.append(_esito(regola, codice, None, "escluso", len(mesi_utili), soglia,
                                 sovrapposti, "La pensione diretta/AOI in una gestione interessata preclude l'uso di questo istituto."))
-            continue
-
-        if codice.startswith("totalizzazione") and gestioni_presenti & set(AUTONOMI):
-            esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia, sovrapposti,
-                                "Totalizzazione con artigiani o commercianti non ancora calcolata dal programma."))
             continue
 
         if codice.startswith("totalizzazione") and caso.ricongiunzione_accettata:

@@ -134,7 +134,13 @@ class Normativa:
         self._maggiorazione_quota_b = riv["maggiorazione_quota_b"] / 100
 
         opz = leggi("opzione.toml")
-        self._aliquote_opzione = {int(k): float(v) for k, v in opz["aliquote"].items()}
+        self._aliquote_opzione = {"FPLD": {int(k): float(v) for k, v in opz["aliquote"].items()}}
+        # Artigiani e commercianti: un'aliquota unica fino al 1990, poi una per anno.
+        autonomi = opz["aliquote_autonomi"]
+        for gestione in ("ART", "COM"):
+            self._aliquote_opzione[gestione] = {a: float(autonomi["fino_al_1990"]) for a in range(1900, 1991)} | {
+                int(k): float(v) for k, v in autonomi[gestione].items()}
+        self._anni_aliquota_media_autonomi = set(autonomi["anni_con_aliquota_media"])
         self._anni_aliquota_media = set(opz["anni_con_aliquota_media"])
         self._massimali_lire = {int(k): float(v) for k, v in opz["massimali_lire"].items()}
         self._prima_fascia_lire = {int(k): float(v) for k, v in opz["prima_fascia_lire"].items()}
@@ -292,13 +298,13 @@ class Normativa:
             raise ValueError(f"Opzione contributiva: {nome} del {anno} non in tabella")
         return tabella[anno]
 
-    def aliquota_ante_1996(self, anno: int) -> float:
-        """Aliquota contributiva FPLD dell'anno, in percentuale. Esempio: 1994 -> 26,97."""
-        return self._dato_ante_1996(self._aliquote_opzione, "aliquota", anno)
+    def aliquota_ante_1996(self, anno: int, gestione: str = "FPLD") -> float:
+        """Aliquota contributiva dell'anno, in percentuale. Esempio: 1994 -> 26,97; artigiani 15,00."""
+        return self._dato_ante_1996(self._aliquote_opzione[gestione], "aliquota", anno)
 
-    def aliquota_cambiata_nell_anno(self, anno: int) -> bool:
+    def aliquota_cambiata_nell_anno(self, anno: int, gestione: str = "FPLD") -> bool:
         """True se l'aliquota dell'anno è una media, perché è cambiata a metà anno. Esempio: 1995."""
-        return anno in self._anni_aliquota_media
+        return anno in (self._anni_aliquota_media if gestione == "FPLD" else self._anni_aliquota_media_autonomi)
 
     def massimale_ante_1996(self, anno: int) -> float:
         """Massimale annuo in euro. Esempio: 1995 -> 125.237.000 lire / 1936,27 = 64.679,51 €."""
@@ -315,12 +321,12 @@ class Normativa:
             fattore *= self._dato_ante_1996(self._tassi, "coefficiente di rivalutazione", a)
         return fattore
 
-    def media_aliquote_opzione(self, anno_opzione: int) -> float:
-        """Media delle aliquote FPLD dei 10 anni prima dell'opzione. Esempio: 2001 -> 29,71."""
-        ultimo = max(self._aliquote_opzione)
-        anni = range(anno_opzione - 10, anno_opzione)
+    def media_aliquote_opzione(self, anno_opzione: int, gestione: str = "FPLD") -> float:
+        """Media delle aliquote dei 10 anni prima dell'opzione. Esempio: 2001 -> 29,71; artigiani 14,85."""
+        ultimo = max(self._aliquote_opzione[gestione])
+        anni = [min(a, ultimo) for a in range(anno_opzione - 10, anno_opzione)]
         # arrotondata a 2 decimali, come nell'Allegato 12 della circolare
-        return round(sum(self._aliquote_opzione[min(a, ultimo)] for a in anni) / 10, 2)
+        return round(sum(self.aliquota_ante_1996(a, gestione) for a in anni) / 10, 2)
 
     # --- capitalizzazione ----------------------------------------------------------------
 

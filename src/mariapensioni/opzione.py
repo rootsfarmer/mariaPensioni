@@ -15,8 +15,9 @@ Il montante al 31/12/1995 si calcola così:
 
 Poi il montante si rivaluta come gli altri contributi, a cominciare dal tasso del 1996.
 
-Limiti: solo dipendenti privati (FPLD) con contributi in una sola gestione; negli altri casi il
-calcolo si ferma e dice perché. Non è compresa la maggiorazione dell'1% dell'aliquota del
+Limiti: l'opzione si calcola solo per i dipendenti privati (FPLD) con contributi in una sola
+gestione; negli altri casi il calcolo si ferma e dice perché. Con le stesse regole la totalizzazione
+valuta anche gli anni prima del 1996 di artigiani e commercianti, con le loro aliquote (12% fino al 1990). Non è compresa la maggiorazione dell'1% dell'aliquota del
 1993-1995 sulle retribuzioni oltre la prima fascia: se riguarda il caso, lo si segnala.
 """
 
@@ -103,7 +104,7 @@ def avvertenze_opzione(caso: Caso, normativa: Normativa) -> list[str]:
         )
     # L'aliquota media è giusta per l'anno intero; per una parte dell'anno servirebbero i mesi.
     incerti = [str(anno) for anno, _, settimane in prima
-               if 0 < settimane < 52 and normativa.aliquota_cambiata_nell_anno(anno)]
+               if 0 < settimane < 52 and normativa.aliquota_cambiata_nell_anno(anno, caso.gestione)]
     if incerti:
         avvertenze.append(
             f"Anni lavorati solo in parte in cui l'aliquota è cambiata ({', '.join(incerti)}): è usata "
@@ -113,7 +114,7 @@ def avvertenze_opzione(caso: Caso, normativa: Normativa) -> list[str]:
 
 
 def contributi_ante_1996(
-    retribuzioni: list[tuple[int, float, float]], anno_opzione: int, normativa: Normativa
+    retribuzioni: list[tuple[int, float, float]], anno_opzione: int, normativa: Normativa, gestione: str = "FPLD"
 ) -> list[ContributoAnte1996]:
     """Contributi degli anni fino al 1995 per il montante di chi sceglie l'opzione.
 
@@ -131,7 +132,7 @@ def contributi_ante_1996(
         if settimane <= 0:
             continue
         imponibile = min(retribuzione, normativa.massimale_ante_1996(anno))
-        aliquota = normativa.aliquota_ante_1996(anno)
+        aliquota = normativa.aliquota_ante_1996(anno, gestione)
         prese = min(settimane, SETTIMANE_RIFERIMENTO - settimane_prese)
         if prese > 0:
             quota = imponibile * prese / settimane
@@ -145,7 +146,7 @@ def contributi_ante_1996(
 
     if piu_vecchi:
         media_annua = somma_al_1995 / (settimane_prese / 52)
-        media_aliquote = normativa.media_aliquote_opzione(anno_opzione)
+        media_aliquote = normativa.media_aliquote_opzione(anno_opzione, gestione)
         for anno, imponibile, aliquota, anni in piu_vecchi:
             valore = media_annua * anni * aliquota / media_aliquote
             parti.append(ContributoAnte1996(anno, imponibile, aliquota, valore, 1995))

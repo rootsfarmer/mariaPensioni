@@ -191,7 +191,7 @@ def calcola_contributivo(
 
     if caso.opzione_contributiva:
         # Si suppone che l'opzione si eserciti nell'anno della decorrenza.
-        for p in contributi_ante_1996(retribuzioni_ante_1996(caso), anno_d, normativa):
+        for p in contributi_ante_1996(retribuzioni_ante_1996(caso), anno_d, normativa, caso.gestione):
             fattore = fattore_capitalizzazione(p.rivalutati_dal, anno_d, normativa, ipotesi, anni_ipotizzati, anni_da_verificare)
             righe.append(RigaMontante(p.anno, caso.gestione, p.imponibile, p.aliquota, p.contributi, fattore, p.contributi * fattore, False))
 

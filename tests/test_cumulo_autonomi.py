@@ -196,13 +196,6 @@ def test_quota_b_dice_di_quale_gestione_parla():
     assert any("Quota B commercianti (" in a for a in avvisi)
 
 
-@pytest.mark.parametrize("codice", ["totalizzazione_vecchiaia", "totalizzazione_anzianita"])
-def test_totalizzazione_ancora_ferma(codice):
-    e = esito(caso(("FPLD", 1976, 1995, 9000), ("ART", 1996, 2018, 10000)), codice)
-    assert (e.diritto, e.stato, e.importo) == (None, "da_verificare", None)
-    assert "artigiani o commercianti" in " ".join(e.note)
-
-
 @pytest.mark.parametrize("difetto,testo", [
     ("anno assente", "ART: manca la retribuzione del 2005"),
     ("reddito zero", "ART 2005: retribuzione o settimane mancanti"),

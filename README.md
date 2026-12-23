@@ -48,12 +48,12 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 - Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
-- Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo per
-  FPLD, artigiani, commercianti e Gestione Separata, e in totalizzazione per FPLD e Gestione Separata. Se ci sono diritto e decorrenza,
+- Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
+  totalizzazione per FPLD, artigiani, commercianti e Gestione Separata. Se ci sono diritto e decorrenza,
   mostra il sistema e la quota annua di ogni gestione, il totale lordo annuo e il mensile su 13 rate.
-  In totalizzazione la quota FPLD è tutta contributiva, anche per gli anni prima del 1996
+  In totalizzazione la quota di ogni gestione è tutta contributiva, anche per gli anni prima del 1996
   ([art. 4 D.Lgs. 42/2006](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2006-02-02;42~art4),
-  D.Lgs. 180/1997). Se i soli contributi FPLD danno già una pensione autonoma segue invece il suo sistema
+  D.Lgs. 180/1997). Se i soli contributi di una gestione danno già una pensione autonoma, la sua quota segue invece il sistema di quella gestione
   ([circolare INPS 69/2006, § 9.1](https://www.inps.it/content/dam/inps-site/it/scorporati/circolari-e-messaggi/2006/05/Circolare_7174/Allegati/9500_Circolare-numero-69-del-9-5-2006.pdf)):
   l'avvertenza riporta anche la cifra contributiva, che si può chiedere se più favorevole.
   **La rivalutazione si ferma al 31/12 prima della decorrenza** (D.Lgs. 180/1997), mentre il D.Lgs. 42/2006
@@ -189,7 +189,12 @@ con quelli di un'altra (art. 1, c. 245, L. 228/2012;
   dal c. 245: quando incide, un avviso chiede di confermare con l'INPS.
 - Con lavoro dipendente e autonomo esiste anche la pensione nella gestione autonoma (art. 16 L. 233/1990): il
   programma lo ricorda ma non la calcola.
-- La totalizzazione con artigiani o commercianti non è ancora calcolata: diritto e importo restano da verificare.
+
+In totalizzazione gli anni di artigiani e commercianti prima del 1996 si valutano con le loro aliquote: 12% fino al 1990,
+poi fino al 15% del 1994 e 1995 ([circolare INPS 181/2001, § 2.1 e allegati 9 e 12](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare+numero+181+del+11-10-2001.htm)).
+Tre punti non hanno una regola scritta. Scelte fatte: i redditi fino al 30/6/1990 sono quelli dell'estratto;
+**la media delle aliquote** che pesa gli anni più vecchi dei dieci usa i dieci anni prima della decorrenza, come per i dipendenti;
+la pensione autonoma si verifica con i soli contributi della singola gestione, senza sommare lavoro dipendente e autonomo.
 
 Nel JSON l'elenco completo è in `importo.quote` (`gestione`, `sistema`, `annua`). I campi `quota_fpld_annua` e
 `quota_gs_annua` restano per compatibilità e valgono `null` se la gestione non c'è.

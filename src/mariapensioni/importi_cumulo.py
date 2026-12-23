@@ -1,4 +1,4 @@
-"""Quote di FPLD, artigiani, commercianti e Gestione Separata in cumulo; FPLD e GS in totalizzazione.
+"""Quote di FPLD, artigiani, commercianti e Gestione Separata in cumulo e in totalizzazione.
 
 - Cumulo: ogni gestione calcola la sua quota con le proprie regole e i propri redditi, su tutti i
   suoi periodi, anche se coincidono con quelli di un'altra (L. 228/2012, art. 1, c. 245; circ.
@@ -9,9 +9,9 @@
 - I 15 anni al 31/12/1992, che decidono la media della quota B, si contano nella singola gestione
   (circ. INPS 50/1993, § 4.1.2). Per il cumulo è dedotto dal c. 245: se incide, lo dice un avviso.
 - Totalizzazione: quote contributive, anche per gli anni prima del 1996, con le regole
-  dell'opzione (art. 4, c. 2, D.Lgs. 42/2006, D.Lgs. 180/1997). Se i soli contributi FPLD danno
-  una pensione autonoma alla decorrenza, la quota FPLD segue il suo sistema
-  (circ. INPS 69/2006, § 9.1). L'interessato può chiedere il contributivo, se più favorevole
+  dell'opzione (art. 4, c. 2, D.Lgs. 42/2006, D.Lgs. 180/1997). Se i soli contributi di una
+  gestione danno una pensione autonoma alla decorrenza, la sua quota segue il sistema di quella
+  gestione (circ. INPS 69/2006, § 9.1). L'interessato può chiedere il contributivo, se più favorevole
   (scheda INPS sulla totalizzazione): l'avvertenza riporta entrambe le cifre.
 """
 
@@ -166,61 +166,72 @@ def problemi_importazione(caso: Caso, *, includi_altre: bool) -> str:
     return " ".join(problemi)
 
 
-def _pensione_autonoma(f: Caso, decorrenza: date, normativa: Normativa) -> bool:
-    """I soli contributi FPLD bastano, alla decorrenza, per la vecchiaia o l'anticipata ordinaria?"""
-    eta = eta_in_mesi(f.data_nascita, decorrenza)
+def _pensione_autonoma(p: Caso, decorrenza: date, normativa: Normativa) -> bool:
+    """I soli contributi di questa gestione bastano, alla decorrenza, per la vecchiaia o l'anticipata ordinaria?"""
+    eta = eta_in_mesi(p.data_nascita, decorrenza)
     for codice in ("vecchiaia", "anticipata"):
-        validi = [p for p in normativa.prestazioni[codice].periodi if p.dal <= decorrenza]
+        validi = [x for x in normativa.prestazioni[codice].periodi if x.dal <= decorrenza]
         if not validi:
             continue
-        regola = max(validi, key=lambda p: p.dal)
-        eta_ok = not regola.eta or eta >= regola.eta[f.sesso].in_mesi
-        if eta_ok and f.settimane_totali >= regola.contributi[f.sesso].in_settimane:
+        regola = max(validi, key=lambda x: x.dal)
+        eta_ok = not regola.eta or eta >= regola.eta[p.sesso].in_mesi
+        if eta_ok and p.settimane_totali >= regola.contributi[p.sesso].in_settimane:
             return True
     return False
 
 
-def _fpld_in_totalizzazione(f: Caso, decorrenza: date, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi) -> Caso:
-    """Sceglie il sistema della quota FPLD e spiega nelle avvertenze il motivo."""
-    if ipotesi.data_elaborazione.year != decorrenza.year:
-        avvisi.aggiungi("Totalizzazione: rivalutazione fino al 31/12 prima della decorrenza (art. 2, c. 2, D.Lgs. "
-                        "180/1997). L'art. 4 del D.Lgs. 42/2006 indica la domanda: confermare con l'INPS.")
-    if f.contributivo_puro:
-        return f
-    contributivo = replace(f, opzione_contributiva=True)
-    if _pensione_autonoma(f, decorrenza, normativa):
+def _in_totalizzazione(p: PosizioneInCumulo, decorrenza: date, normativa: Normativa, ipotesi: Ipotesi,
+                       avvisi: Avvisi) -> PosizioneInCumulo:
+    """Sceglie il sistema della quota di una gestione e spiega nelle avvertenze il motivo."""
+    if p.sistema == "contributivo":
+        return p
+    nome = NOMI_QUOTE[p.gestione]
+    dove = "nel FPLD" if p.gestione == "FPLD" else f"nella gestione {nome}"
+    contributivo = replace(p, opzione_contributiva=True)
+    if _pensione_autonoma(p, decorrenza, normativa):
         # Solo per confronto: il programma non sceglie da solo l'importo maggiore.
         altro = calcola_contributivo(contributivo, decorrenza, normativa, ipotesi, Avvisi()).importo_annuo
-        avvisi.aggiungi(f"Totalizzazione: quota FPLD con il sistema {f.sistema}, perché i soli contributi FPLD "
+        avvisi.aggiungi(f"Totalizzazione: quota {nome} con il sistema {p.sistema}, perché i soli contributi {nome} "
                         "danno una pensione autonoma (circ. INPS 69/2006, § 9.1). Se più favorevole si può chiedere "
-                        f"il contributivo: la quota FPLD sarebbe {formatta_euro(altro)} l'anno.")
-        return f
-    avvisi.aggiungi("Totalizzazione: quota FPLD tutta contributiva, anche per gli anni prima del 1996 "
+                        f"il contributivo: la quota {nome} sarebbe {formatta_euro(altro)} l'anno.")
+        return p
+    if p.contributivo_puro:
+        return contributivo  # iniziata dopo il 1995: non ci sono anni vecchi da spiegare
+    avvisi.aggiungi(f"Totalizzazione: quota {nome} tutta contributiva, anche per gli anni prima del 1996 "
                     "(art. 4, c. 2, D.Lgs. 42/2006).")
-    if f.settimane_totali >= SETTIMANE_15_ANNI:
-        avvisi.aggiungi("Totalizzazione: con almeno 15 anni nel FPLD verificare le deroghe del D.Lgs. 503/1992. "
-                        "Se danno diritto alla vecchiaia, la quota FPLD segue il suo sistema.")
-    for testo in avvertenze_opzione(f, normativa):
-        avvisi.aggiungi(testo)
+    if p.settimane_totali >= SETTIMANE_15_ANNI:
+        avvisi.aggiungi(f"Totalizzazione: con almeno 15 anni {dove} verificare le deroghe del D.Lgs. 503/1992. "
+                        f"Se danno diritto alla vecchiaia, la quota {nome} segue il suo sistema.")
+    if p.gestione in AUTONOMI and any(r.anno <= 1990 for r in p.retribuzioni):
+        avvisi.aggiungi(f"Totalizzazione, {nome}: fino al 30/6/1990 i contributi erano in tutto o in parte fissi. Si usano i "
+                        "redditi dell'estratto con l'aliquota del 12%: controllare i redditi con l'INPS.")
+    for testo in avvertenze_opzione(p, normativa):
+        avvisi.aggiungi(testo if p.gestione == "FPLD" else f"Quota {nome}. {testo}")
     return contributivo
 
 
-def _avvisi_autonomi(posizioni: dict[str, PosizioneInCumulo], avvisi: Avvisi) -> None:
-    """Punti da confermare quando nel cumulo ci sono artigiani o commercianti."""
+def _avvisi_autonomi(posizioni: dict[str, PosizioneInCumulo], avvisi: Avvisi, totalizzazione: bool) -> None:
+    """Punti da confermare quando ci sono artigiani o commercianti."""
     retributive = [p for g, p in posizioni.items() if g != "GS"]
     totali_1995 = retributive[0].settimane_al_1995_totali
     # I mesi interi e le settimane possono differire di poco: vicino alla soglia serve l'ECOCERT.
-    if len(retributive) > 1 and abs(totali_1995 - SETTIMANE_18_ANNI) <= SETTIMANE_ANNO / 6:
+    con_sistema_proprio = any(p.sistema != "contributivo" for p in retributive)
+    if con_sistema_proprio and len(retributive) > 1 and abs(totali_1995 - SETTIMANE_18_ANNI) <= SETTIMANE_ANNO / 6:
         avvisi.aggiungi(f"Al 31/12/1995 risultano {totali_1995:.0f} settimane in tutte le gestioni, vicino alle "
                         f"{SETTIMANE_18_ANNI} che decidono il sistema di calcolo: controllare l'ECOCERT.")
-    if len(retributive) > 1 and sum(p.settimane_al_1992 for p in retributive) >= SETTIMANE_15_ANNI and any(
+    if con_sistema_proprio and len(retributive) > 1 and sum(p.settimane_al_1992 for p in retributive) >= SETTIMANE_15_ANNI and any(
         0 < p.settimane_al_1992 < SETTIMANE_15_ANNI for p in retributive
     ):
         avvisi.aggiungi("Quota B: i 15 anni al 31/12/1992 sono contati in ogni gestione da sola (circ. INPS 50/1993, "
-                        "§ 4.1.2). Per il cumulo è dedotto dall'art. 1, c. 245, L. 228/2012: confermare con l'INPS.")
+                        "§ 4.1.2). " + ("Per la totalizzazione è dedotto" if totalizzazione else
+                                          "Per il cumulo è dedotto dall'art. 1, c. 245, L. 228/2012")
+                        + ": confermare con l'INPS.")
     if "FPLD" in posizioni:
         avvisi.aggiungi("Con lavoro dipendente e autonomo verificare anche la pensione nella gestione autonoma "
                         "(art. 16 L. 233/1990), qui non calcolata.")
+        if totalizzazione:
+            avvisi.aggiungi("Totalizzazione: per la pensione autonoma si contano i soli contributi della singola gestione "
+                            "(circ. INPS 69/2006, § 9.1), senza sommare lavoro dipendente e autonomo: confermare con l'INPS.")
 
 
 def _quota(p: PosizioneInCumulo, decorrenza: date, normativa: Normativa, ipotesi: Ipotesi,
@@ -241,8 +252,6 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
                     *, totalizzazione: bool = False) -> ImportoCumulo:
     """Quote annue e totale. `mesi`: mesi di ogni gestione presente (anno x 12 + mese - 1)."""
     istituto = "totalizzazione" if totalizzazione else "cumulo"
-    if totalizzazione and set(mesi) - {"FPLD", "GS"}:
-        raise ValueError("Totalizzazione con artigiani o commercianti non ancora calcolata.")
     if caso.contributivo_integrale:
         raise ValueError("Verificare l'opzione contributiva o il computo già indicato.")
     if any(p.al >= decorrenza or p.dal < caso.data_nascita for p in caso.periodi):
@@ -263,9 +272,12 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
         avvisi.aggiungi(f"La stima in {istituto} usa solo i contributi già presenti. Esclusi i versamenti futuri.")
     if totalizzazione:
-        posizioni["FPLD"] = _fpld_in_totalizzazione(posizioni["FPLD"], decorrenza, normativa, ipotesi, avvisi)
+        if ipotesi.data_elaborazione.year != decorrenza.year:
+            avvisi.aggiungi("Totalizzazione: rivalutazione fino al 31/12 prima della decorrenza (art. 2, c. 2, D.Lgs. "
+                            "180/1997). L'art. 4 del D.Lgs. 42/2006 indica la domanda: confermare con l'INPS.")
+        posizioni = {g: _in_totalizzazione(p, decorrenza, normativa, ipotesi, avvisi) for g, p in posizioni.items()}
     if any(g in posizioni for g in AUTONOMI):
-        _avvisi_autonomi(posizioni, avvisi)
+        _avvisi_autonomi(posizioni, avvisi, totalizzazione)
     # Con più quote retributive l'avviso sulla quota B deve dire di quale gestione parla.
     con_quota_b = [g for g, p in posizioni.items() if p.sistema != "contributivo"]
     quote, dettaglio = [], []
