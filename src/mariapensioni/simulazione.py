@@ -123,11 +123,6 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
     if pubblica:
         for testo in AVVISI_PUBBLICI + (AVVISI_LEGGE_213 if normativa.vale_legge_213(caso.gestione) else AVVISI_STATO):
             avvisi.aggiungi(testo)
-    if normativa.aliquote_da_verificare(caso.gestione):
-        avvisi.aggiungi(
-            "Commercianti: per il montante si usa l'aliquota IVS (24% dal 2018), senza l'aliquota "
-            "aggiuntiva per l'indennizzo di cessazione dell'attività; da verificare su fonte ufficiale."
-        )
     for nota in caso.note_importazione:
         avvisi.aggiungi(nota)
     if (

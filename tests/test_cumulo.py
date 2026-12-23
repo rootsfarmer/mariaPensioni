@@ -232,14 +232,14 @@ def test_una_sola_gestione_e_altre_gestioni_mancanti_si_fermano():
     periodi.append(p("GS", "2020-01-01", "2024-12-31"))
     artigiani = risultato("cumulo_vecchiaia", periodi, altre=("GS", "Gestione artigiani"))
     assert artigiani.stato == "da_verificare"
-    assert "non ancora calcolata" in " ".join(artigiani.note)
+    assert "Aggiungere i periodi" in " ".join(artigiani.note)
 
 
 def test_gestione_non_supportata_e_pensione_diretta():
     non_supportata = risultato(
         "cumulo_vecchiaia",
-        [p("FPLD", "2000-01-01", "2009-12-31"), p("COM", "2010-01-01", "2019-12-31")],
-        altre=("COM",),
+        [p("FPLD", "2000-01-01", "2009-12-31"), p("CPDEL", "2010-01-01", "2019-12-31")],
+        altre=("CPDEL",),
     )
     assert non_supportata.stato == "da_verificare"
 

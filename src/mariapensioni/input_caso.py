@@ -24,8 +24,11 @@ _CAMPI_CASO = {
     "aliquota_futura", "settimane_gestione_separata", "computo_gs",
     # Cumulo, totalizzazione e ricongiunzione (versione 0.5)
     "pensione_diretta", "ricongiunzione_accettata", "data_domanda_ricongiunzione", "anni_incompleti_cumulo",
-    "anni_disoccupazione_fpld", "anni_incompleti_gs",
+    "anni_disoccupazione_fpld", "anni_incompleti_gs", "anni_incompleti_autonomi",
 }
+
+# Dove si segnano gli anni con dati mancanti, secondo la gestione.
+CAMPI_INCOMPLETI = {"GS": "anni_incompleti_gs", "ART": "anni_incompleti_autonomi", "COM": "anni_incompleti_autonomi"}
 
 _CAMPI_PERIODO = {"gestione", "dal", "al", "tipo"}
 _CAMPI_RETRIBUZIONE = {"anno", "gestione", "imponibile", "settimane", "aliquota"}
@@ -119,7 +122,7 @@ def caso_da_dizionario(dati: dict) -> Caso:
                                "Campi non riconosciuti nella sezione [assistito].")
     _controlla_assistito(assistito)
     retribuzioni = []
-    for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs"):
+    for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs", "anni_incompleti_autonomi"):
         if campo not in assistito:
             continue
         anni = assistito[campo]
@@ -129,7 +132,7 @@ def caso_da_dizionario(dati: dict) -> Caso:
     for i, r in _righe(dati, "retribuzioni", _CAMPI_RETRIBUZIONE):
         anno = r["anno"]
         gestione = r.get("gestione") or assistito.get("gestione")
-        campo = "anni_incompleti_gs" if _normalizza_gestione(gestione) == "GS" else "anni_incompleti_cumulo"
+        campo = CAMPI_INCOMPLETI.get(_normalizza_gestione(gestione), "anni_incompleti_cumulo")
         try:
             imponibile = _numero(r.get("imponibile"), "imponibile")
             settimane = _numero(r.get("settimane", 52), "settimane")

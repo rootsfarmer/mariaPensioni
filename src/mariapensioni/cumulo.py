@@ -1,6 +1,7 @@
-"""Diritto e importi in cumulo e totalizzazione, per FPLD e GS.
+"""Diritto e importi in cumulo e totalizzazione.
 
-Il calcolo usa periodi mensili espliciti e copre solo FPLD e Gestione Separata.
+Il calcolo usa periodi mensili espliciti. Il cumulo copre FPLD, artigiani, commercianti e
+Gestione Separata; la totalizzazione per ora solo FPLD e Gestione Separata.
 Le regole sono lette da ``dati/cumulo.toml``; i casi fuori perimetro si fermano
 con ``da_verificare``.
 """
@@ -16,10 +17,18 @@ from datetime import date
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, Ipotesi, PeriodoAssicurativo
-from .importi_cumulo import ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
+from .importi_cumulo import AUTONOMI, ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
 from .normativa import Durata, Normativa
 
-GESTIONI_SUPPORTATE = {"FPLD", "GS"}
+# Gestioni del cumulo, con il nome esteso per le note. L'ordine è quello di lettura.
+NOMI_GESTIONI = {"FPLD": "FPLD", "ART": "artigiani", "COM": "commercianti", "GS": "Gestione Separata"}
+GESTIONI_SUPPORTATE = set(NOMI_GESTIONI)
+
+
+def _elenco_nomi(gestioni) -> str:
+    """{"GS", "FPLD"} -> "FPLD e Gestione Separata"."""
+    nomi = [nome for g, nome in NOMI_GESTIONI.items() if g in gestioni]
+    return " e ".join([", ".join(nomi[:-1]), nomi[-1]]) if len(nomi) > 1 else "".join(nomi)
 
 
 @dataclass(frozen=True)
@@ -63,7 +72,7 @@ def _normalizza_gestione(valore: str) -> str:
         "COMMERCIANTI": "COM",
     }
     codice = alias.get(nome, nome)
-    if codice not in GESTIONI_SUPPORTATE | {"ART", "COM"}:
+    if codice not in GESTIONI_SUPPORTATE:
         return "GESTIONE NON RICONOSCIUTA" if nome else "GESTIONE NON INDICATA"
     if separatore:
         # Riconosci solo i riepiloghi dell'importatore e la forma breve dei casi manuali.
@@ -116,14 +125,15 @@ def controlla_anni_fpld(caso: Caso) -> tuple[set[int], set[int]]:
 
 
 def problema_dati_gs(caso: Caso) -> str:
-    """Il computo usa anche le retribuzioni FPLD, il calcolo della sola GS no."""
-    includi_fpld = caso.gestione == "FPLD" or (caso.computo_gs and any(
-        _normalizza_gestione(p.gestione) == "FPLD" for p in caso.periodi
-    ))
-    problema = problemi_importazione(caso, includi_fpld=includi_fpld)
+    """Il computo usa anche le retribuzioni delle altre gestioni, il calcolo della sola GS no."""
+    presenti = {_normalizza_gestione(p.gestione) for p in caso.periodi} | {caso.gestione}
+    altre = [g for g in NOMI_GESTIONI if g in presenti and g != "GS"]
+    if caso.gestione == "GS" and not caso.computo_gs:
+        altre = []
+    problema = problemi_importazione(caso, includi_altre=bool(altre))
     if problema:
         return problema
-    for gestione in (("GS", "FPLD") if includi_fpld else ("GS",)):
+    for gestione in ("GS", *altre):
         periodi = [p for p in caso.periodi if _normalizza_gestione(p.gestione) == gestione]
         mesi, _, doppi = _insiemi_mesi(periodi)
         if not mesi:
@@ -244,18 +254,18 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
             continue
         try:
             periodi = {g: [p for p in caso.periodi if _normalizza_gestione(p.gestione) == g]
-                       for g in GESTIONI_SUPPORTATE}
+                       for g in {_normalizza_gestione(p.gestione) for p in caso.periodi}}
             mesi = {g: _insiemi_mesi(elenco) for g, elenco in periodi.items()}
             if any(doppi for _, _, doppi in mesi.values()):
                 raise ValueError("Verificare i periodi sovrapposti nella stessa gestione.")
             if _normalizza_gestione(caso.gestione) not in GESTIONI_SUPPORTATE or any(
                 _normalizza_gestione(c.gestione) not in GESTIONI_SUPPORTATE for c in caso.contributi_per_anno
             ):
-                raise ValueError("Sono presenti gestioni diverse da FPLD e GS.")
+                raise ValueError("Sono presenti gestioni non calcolate dal programma.")
             righe = [replace(r, gestione=_normalizza_gestione(r.gestione or caso.gestione))
                      for r in caso.retribuzioni]
             if any(r.gestione not in GESTIONI_SUPPORTATE for r in righe):
-                raise ValueError("Retribuzioni di una gestione diversa da FPLD e GS.")
+                raise ValueError("Retribuzioni di una gestione non calcolata dal programma.")
             importo = calcola_importo(caso, righe, {g: m[0] for g, m in mesi.items()},
                                       esito.decorrenza, normativa, ipotesi,
                                       totalizzazione=esito.codice.startswith("totalizzazione_"))
@@ -299,16 +309,9 @@ def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumul
                     gestioni_sconosciute.add(normalizzata)
 
     if gestioni_presenti - GESTIONI_SUPPORTATE or gestioni_sconosciute:
-        fuori = sorted((gestioni_presenti - GESTIONI_SUPPORTATE) | gestioni_sconosciute)
-        if set(fuori) - {"ART", "COM"}:
-            return _esiti_da_verificare(
-                regole, periodi,
-                "Controllare le gestioni indicate, il numero di settimane e gli anni del riepilogo.",
-                caso.sesso,
-            )
         return _esiti_da_verificare(
             regole, periodi,
-            "Gestione non ancora calcolata dal programma (" + ", ".join(fuori) + "): verificare le regole proprie.",
+            "Controllare le gestioni indicate, il numero di settimane e gli anni del riepilogo.",
             caso.sesso,
         )
     dichiarate_mancanti = dichiarate - gestioni_presenti
@@ -334,6 +337,11 @@ def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumul
         if (caso.pensione_diretta and codice.startswith(("cumulo", "totalizzazione"))):
             esiti.append(_esito(regola, codice, None, "escluso", len(mesi_utili), soglia,
                                 sovrapposti, "La pensione diretta/AOI in una gestione interessata preclude l'uso di questo istituto."))
+            continue
+
+        if codice.startswith("totalizzazione") and gestioni_presenti & set(AUTONOMI):
+            esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia, sovrapposti,
+                                "Totalizzazione con artigiani o commercianti non ancora calcolata dal programma."))
             continue
 
         if codice.startswith("totalizzazione") and caso.ricongiunzione_accettata:
@@ -381,7 +389,7 @@ def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumul
 
         decorrenza = _data_decorrenza(maturazione, domanda, int(regola.get("finestra_mesi", 0)))
         esiti.append(_esito(regola, codice, True, "diritto_maturato", len(mesi_utili), soglia,
-                            sovrapposti, "Diritto verificato nel perimetro FPLD e Gestione Separata.",
+                            sovrapposti, f"Diritto verificato nel perimetro {_elenco_nomi(gestioni_presenti)}.",
                             maturazione, decorrenza))
 
     regola_ricongiunzione = {

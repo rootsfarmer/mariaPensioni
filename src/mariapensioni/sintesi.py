@@ -64,7 +64,9 @@ def _esiti_cumulo(r: Risultato) -> list[dict]:
             voce["fonti"] = list(e.fonti)
             if e.importo:
                 voce["importo"] = {k: round(v, 2) if isinstance(v, float) else v
-                                   for k, v in asdict(e.importo).items() if k != "dettaglio_contributivo"}
+                                   for k, v in asdict(e.importo).items() if k not in ("dettaglio_contributivo", "quote")}
+                voce["importo"]["quote"] = [{"gestione": q.gestione, "sistema": q.sistema, "annua": round(q.annua, 2)}
+                                            for q in e.importo.quote]
             elif e.motivo_senza_importo:
                 voce["motivo_senza_importo"] = e.motivo_senza_importo
         esiti.append(voce)

@@ -168,7 +168,7 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
         if not caso.periodi:
             testo = (
                 "Per verificare il diritto in cumulo o totalizzazione, aggiungere nella sezione [[periodi]] "
-                "la gestione, le date e il tipo di ogni periodo (per ora FPLD e Gestione Separata)."
+                "la gestione, le date e il tipo di ogni periodo (FPLD, artigiani, commercianti e Gestione Separata)."
             )
         else:
             testo = (

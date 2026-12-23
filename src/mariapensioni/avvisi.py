@@ -44,10 +44,11 @@ class Avvisi:
             self._ordine.append(chiave)
         self._anni[chiave][2].add(anno)
 
-    def unisci(self, altri: "Avvisi") -> None:
+    def unisci(self, altri: "Avvisi", modifica=lambda testo: testo) -> None:
+        """Aggiunge gli avvisi di un altro elenco; `modifica` può completarne il testo."""
         for chiave in altri._ordine:
             if chiave in altri._testi:
-                self.aggiungi(altri._testi[chiave])
+                self.aggiungi(modifica(altri._testi[chiave]))
             else:
                 singolare, plurale, anni = altri._anni[chiave]
                 for anno in anni:

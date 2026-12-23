@@ -1,5 +1,5 @@
 # Requisiti 2026 per il diritto in cumulo e totalizzazione.
-# Non contiene importi né regole per gestioni diverse da FPLD e Gestione Separata.
+# Non contiene importi. Cumulo: FPLD, artigiani, commercianti e Gestione Separata; totalizzazione: FPLD e Gestione Separata.
 aggiornato = 2026-12-18
 anno_regole = 2026
 ricongiunzione_taglio = 2006-03-03

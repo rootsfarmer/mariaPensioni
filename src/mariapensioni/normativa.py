@@ -454,9 +454,6 @@ class Normativa:
         """Mesi di finestra della pensione anticipata delle casse pubbliche, dalla tabella pubblici.toml."""
         return finestra_anticipata(anno_maturazione, self._finestre_anticipata)
 
-    def aliquote_da_verificare(self, gestione: str) -> bool:
-        return "aliquote" in self._gestioni[gestione].get("da_verificare", [])
-
     def aliquota_computo(self, gestione: str, anno: int) -> float:
         if gestione not in self._aliquote:
             raise ErroreConDettagli(f"Gestione non ancora supportata: {gestione}",

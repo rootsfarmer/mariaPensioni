@@ -60,11 +60,11 @@ tipo = "autonomi"
 media_quota_a = 520
 media_quota_b = 780
 fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); art. 1, c. 18, L. 335/1995 (quota B, ultimi 15 anni)"
-da_verificare = ["aliquote"]
 periodi = [
     # Il contributo dei commercianti comprende anche l'aliquota aggiuntiva per l'indennizzo
-    # di cessazione dell'attività (0,09%, dal 2022 0,48%: in tutto 24,48%), che finanzia
-    # l'indennizzo e non la pensione: per il montante vale la sola aliquota IVS, come gli artigiani.
+    # di cessazione dell'attività (0,09%, dal 2022 0,48%: in tutto 24,48%). Va al fondo per
+    # l'indennizzo e alla gestione (art. 5, c. 2 e 4, D.Lgs. 207/1996), non al montante: l'aliquota
+    # "di finanziamento e di computo" è quella dell'art. 24, c. 22, DL 201/2011, come per gli artigiani.
     { dal = 1974, aliquota = 20.0, fonte = "art. 1, c. 23, L. 335/1995 per gli anni anteriori al 1996; art. 2, c. 1, L. 335/1995" },
     { dal = 2012, aliquota = 21.30, fonte = "art. 24, c. 22, DL 201/2011" },
     { dal = 2013, aliquota = 21.75, fonte = "art. 24, c. 22, DL 201/2011" },

@@ -566,6 +566,19 @@ def _misura_fpld(righe: list[RigaEstratto], note: list[str]) -> list[RigaEstratt
     return misura
 
 
+def _retribuzioni_annue(misura: list[RigaEstratto], gestione: str) -> list[dict]:
+    """Imponibile e settimane di ogni anno di una gestione diversa dalla principale."""
+    imponibili: dict[int, float] = defaultdict(float)
+    for r in misura:
+        imponibili[r.dal.year] += r.retribuzione
+    settimane = _settimane_per_anno(misura, "settimane_calcolo")
+    return [
+        {"anno": anno, "gestione": gestione, "imponibile": round(imponibile, 2),
+         "settimane": _arrotonda(settimane.get(anno, 0))}
+        for anno, imponibile in sorted(imponibili.items()) if imponibile > 0
+    ]
+
+
 def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     """Legge l'estratto XML. Restituisce (dati del caso, note per l'operatore).
 
@@ -725,19 +738,29 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         assistito["altre_gestioni"].append("Gestione Separata: mesi accreditati non indicati nell'estratto")
         note.append("Gestione Separata: l'estratto ha compensi ma non i mesi accreditati. Chiederli all'INPS.")
 
-    # Periodi per cumulo e totalizzazione: solo se le gestioni sono FPLD e Gestione Separata.
+    # Periodi per il cumulo: solo se tutte le gestioni con contributi utili sono fra quelle calcolate.
     periodi = []
     utili = [r for r in righe if r.settimane_diritto > 0]
-    if {r.fondo for r in utili} == {"FPLD", "GS"}:
+    fondi = {r.fondo for r in utili}
+    if len(fondi) > 1 and fondi <= {*GESTIONI_CALCOLATE, "GS"}:
         periodi = periodi_da_righe(utili, assistito["data_riferimento"])
+        misure = {principale: misura}
+        # Le retribuzioni della gestione principale ci sono già: si aggiungono quelle delle altre.
+        for fondo in sorted(fondi - {principale, "GS"}):
+            proprie = [r for r in righe if r.fondo == fondo]
+            misure[fondo] = _misura_fpld(proprie, note) if fondo == "FPLD" else proprie
+            retribuzioni.extend(_retribuzioni_annue(misure[fondo], fondo))
         retribuzioni.extend(retribuzioni_gs)
-        mancanti = [r for r in misura if r.settimane_diritto > 0 and (not r.retribuzione or not r.settimane_calcolo)]
-        if mancanti:
-            assistito["anni_incompleti_cumulo"] = sorted({r.dal.year for r in mancanti})
-            disoccupazione = {r.dal.year for r in mancanti if not r.retribuzione
-                              and r.tipo_figurativa in ("disoccupazione", "altra_disoccupazione")}
-            if disoccupazione:
-                assistito["anni_disoccupazione_fpld"] = sorted(disoccupazione)
+        mancanti = [r for m in misure.values() for r in m
+                    if r.settimane_diritto > 0 and (not r.retribuzione or not r.settimane_calcolo)]
+        for campo, anni in (
+            ("anni_incompleti_cumulo", {r.dal.year for r in mancanti if r.fondo == "FPLD"}),
+            ("anni_disoccupazione_fpld", {r.dal.year for r in mancanti if r.fondo == "FPLD" and not r.retribuzione
+                                          and r.tipo_figurativa in ("disoccupazione", "altra_disoccupazione")}),
+            ("anni_incompleti_autonomi", {r.dal.year for r in mancanti if r.fondo != "FPLD"}),
+        ):
+            if anni:
+                assistito[campo] = sorted(anni)
         if incompleti_gs:
             assistito["anni_incompleti_gs"] = incompleti_gs
         if mancanti or incompleti_gs:

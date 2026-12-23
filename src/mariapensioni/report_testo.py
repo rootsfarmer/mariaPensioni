@@ -112,9 +112,9 @@ def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
             a(f"    Maturazione: {maturazione}    Decorrenza: {formatta_data(e.decorrenza)}")
         if e.importo:
             i = e.importo
-            sistema = "retributivo fino al 2011, poi contributivo" if i.sistema_fpld == "retributivo" else i.sistema_fpld
-            a(f"    Quota FPLD ({sistema}) — {formatta_euro(i.quota_fpld_annua)} lordi annui")
-            a(f"    Quota GS ({i.sistema_gs}) — {formatta_euro(i.quota_gs_annua)} lordi annui")
+            for q in i.quote:
+                sistema = "retributivo fino al 2011, poi contributivo" if q.sistema == "retributivo" else q.sistema
+                a(f"    Quota {q.nome} ({sistema}) — {formatta_euro(q.annua)} lordi annui")
             istituto = "totalizzazione" if e.codice.startswith("totalizzazione") else "cumulo"
             a(f"    Totale lordo in {istituto} — {formatta_euro(i.lordo_annuo)} annui, "
               f"{formatta_euro(i.lordo_mensile_13)} mensili su 13 mensilità")
@@ -251,7 +251,8 @@ def resoconto_json(r: Risultato) -> str:
     dati.update(asdict(r))
     if not r.anni_fpld_da_verificare:
         dati.pop("anni_fpld_da_verificare")
-    for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs"):
+    for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs",
+                  "anni_incompleti_autonomi"):
         if not dati["caso"][campo]:
             dati["caso"].pop(campo)
     for esito in dati.get("esiti_cumulo", []):

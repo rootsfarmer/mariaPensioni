@@ -67,8 +67,9 @@ def alternative(r):
         voci.append(Alternativa(
             e.nome, "Periodi di più gestioni", e.decorrenza, e.data_maturazione,
             i.lordo_mensile_13 if i else None, motivo,
-            i.dettaglio_contributivo if i else (),
-            (("FPLD", i.quota_fpld_annua), ("GS", i.quota_gs_annua)) if i else (),
+            # Una gestione senza contributi dopo il 1995 non ha righe da mostrare anno per anno.
+            tuple(d for d in i.dettaglio_contributivo if d.righe) if i else (),
+            tuple((q.nome[0].upper() + q.nome[1:], q.annua) for q in i.quote) if i else (),
             i.lordo_annuo if i else None, avvisi=i.avvisi if i else ()))
     for esiti, gruppo, computo in ((r.esiti, gruppo_principale(r), r.caso.computo_gs),
                                    (r.esiti_computo, "Computo GS, confronto", True)):

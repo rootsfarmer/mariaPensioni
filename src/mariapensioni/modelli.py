@@ -133,6 +133,7 @@ class Caso:
     anni_incompleti_cumulo: list[int] = field(default_factory=list)
     anni_disoccupazione_fpld: list[int] = field(default_factory=list)
     anni_incompleti_gs: list[int] = field(default_factory=list)
+    anni_incompleti_autonomi: list[int] = field(default_factory=list)  # artigiani e commercianti
     pensione_diretta: bool = False  # comprende l'AOI ai fini delle verifiche di cumulo
     ricongiunzione_accettata: bool = False
     data_domanda_ricongiunzione: date | None = None

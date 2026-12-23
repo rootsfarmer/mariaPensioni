@@ -48,8 +48,8 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
 - Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
-- Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
-  totalizzazione per FPLD e Gestione Separata. Se ci sono diritto e decorrenza,
+- Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo per
+  FPLD, artigiani, commercianti e Gestione Separata, e in totalizzazione per FPLD e Gestione Separata. Se ci sono diritto e decorrenza,
   mostra il sistema e la quota annua di ogni gestione, il totale lordo annuo e il mensile su 13 rate.
   In totalizzazione la quota FPLD è tutta contributiva, anche per gli anni prima del 1996
   ([art. 4 D.Lgs. 42/2006](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2006-02-02;42~art4),
@@ -175,7 +175,24 @@ predefinita nell'interfaccia MCP per le IA. Restano età, periodi, contributi e 
 Prima di condividere il risultato controllare le note e il nome del file. Anche
 un prospetto anonimo può contenere informazioni che rendono riconoscibile la persona.
 
-### Importi del cumulo FPLD e Gestione Separata
+### Importi del cumulo
+
+Il cumulo calcola una quota per ogni gestione: FPLD, artigiani (`ART`), commercianti (`COM`) e Gestione
+Separata (`GS`). Ognuna usa le proprie regole e i propri redditi, su tutti i suoi periodi, anche se coincidono
+con quelli di un'altra (art. 1, c. 245, L. 228/2012;
+[circolare INPS 120/2013, § 3](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare+numero+120+del+06-08-2013.htm)).
+
+- I 18 anni al 31/12/1995 si contano su tutte le gestioni insieme, senza ripetere i mesi sovrapposti (c. 246).
+  Esempio: 12 anni da dipendente e 8 da artigiano, tutti prima del 1996, fanno 20 anni e tutte e due le quote
+  sono retributive fino al 2011.
+- I 15 anni al 31/12/1992, che decidono la media della quota B, si contano nella singola gestione. **Per il cumulo è dedotto**
+  dal c. 245: quando incide, un avviso chiede di confermare con l'INPS.
+- Con lavoro dipendente e autonomo esiste anche la pensione nella gestione autonoma (art. 16 L. 233/1990): il
+  programma lo ricorda ma non la calcola.
+- La totalizzazione con artigiani o commercianti non è ancora calcolata: diritto e importo restano da verificare.
+
+Nel JSON l'elenco completo è in `importo.quote` (`gestione`, `sistema`, `annua`). I campi `quota_fpld_annua` e
+`quota_gs_annua` restano per compatibilità e valgono `null` se la gestione non c'è.
 
 Se i periodi FPLD dichiarati non coincidono con le settimane delle retribuzioni,
 oppure mancano dati per un anno, verificare gli anni indicati prima di usare
@@ -197,12 +214,13 @@ quei contributi sono già quelli validi per la pensione. Il montante dell'INPS s
 le singole righe GS prima di sommarle per anno. Dal primo anno incompleto sospende il
 confronto dei montanti progressivi e conserva le segnalazioni precedenti.
 Se mancano dati, completare il TOML e
-togliere gli anni corretti da `anni_incompleti_cumulo`, `anni_disoccupazione_fpld` e `anni_incompleti_gs`.
+togliere gli anni corretti da `anni_incompleti_cumulo`, `anni_disoccupazione_fpld`, `anni_incompleti_gs` e
+`anni_incompleti_autonomi` (artigiani e commercianti).
 Se una quota resta incerta, ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
 Non viene presentata una somma parziale, né in cumulo né in totalizzazione.
 
-Nei casi con periodi espliciti FPLD e GS, anche il computo in Gestione Separata
-controlla gli anni, le retribuzioni e le settimane di entrambe le gestioni.
+Nei casi con periodi espliciti, anche il computo in Gestione Separata
+controlla gli anni, le retribuzioni e le settimane di tutte le gestioni.
 Se manca un dato o due periodi della stessa gestione si sovrappongono, il resoconto
 spiega perché il computo è sospeso. I periodi coincidenti in gestioni diverse sono ammessi.
 
@@ -279,7 +297,7 @@ I percorsi sono locali al server. Se la cartella di avvio è incerta, usare perc
 assoluti. La risposta JSON include il campo `pdf` con il percorso salvato. Anche le IA
 locali senza MCP possono chiamare il comando precedente e leggere il JSON su stdout.
 Nel JSON completo il campo `esiti_cumulo[].importo.dettaglio_contributivo` contiene le
-righe annuali già calcolate per le due gestioni. La sintesi omette questo dettaglio.
+righe annuali già calcolate per ogni gestione. La sintesi omette questo dettaglio.
 
 Il caso si descrive in un file di testo: vedi i modelli commentati nella cartella [esempi](esempi).
 In alternativa si parte dall'estratto conto contributivo in XML scaricato dal sito INPS:

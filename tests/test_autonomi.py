@@ -91,9 +91,11 @@ def test_vecchiaia_autonomi_senza_cessazione():
     assert not any("cessazione del rapporto di lavoro" in n for n in vecchiaia.note)
 
 
-def test_commercianti_avviso_aliquota():
-    risultato = simula(artigiano(gestione="COM"), ELABORAZIONE)
-    assert any("indennizzo" in a for a in risultato.avvisi)
+def test_commercianti_stessa_aliquota_degli_artigiani():
+    # L'aliquota aggiuntiva per l'indennizzo (art. 5 D.Lgs. 207/1996) non entra nel montante.
+    art, com = (simula(artigiano(gestione=g), ELABORAZIONE) for g in ("ART", "COM"))
+    assert [e.importo_mensile for e in com.esiti] == [e.importo_mensile for e in art.esiti]
+    assert not any("indennizzo" in a for a in com.avvisi)
 
 
 def test_gestione_sconosciuta():
