@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import calendar
 import re
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
 
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, Ipotesi, PeriodoAssicurativo
-from .importi_cumulo import ImportoCumulo, calcola_importo, problemi_importazione, verifica_anni
+from .importi_cumulo import ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
 from .normativa import Durata, Normativa
 
 GESTIONI_SUPPORTATE = {"FPLD", "GS"}
@@ -88,6 +89,30 @@ def _indice_mese(giorno: date) -> int:
 
 def _mesi_periodo(periodo: PeriodoAssicurativo) -> set[int]:
     return set(range(_indice_mese(periodo.dal), _indice_mese(periodo.al) + 1))
+
+
+def controlla_anni_fpld(caso: Caso) -> tuple[set[int], set[int]]:
+    """Anni mancanti e anni incoerenti per la stima ordinaria con periodi espliciti."""
+    if caso.gestione != "FPLD" or not caso.periodi or caso.computo_gs:
+        return set(), set()
+    incompleti = set(caso.anni_incompleti_cumulo) | set(caso.anni_disoccupazione_fpld)
+    presenze = Counter(m for p in caso.periodi if _normalizza_gestione(p.gestione) == "FPLD"
+                       for m in _mesi_periodo(p))
+    mesi = Counter(m // 12 for m in presenze)
+    incoerenti = {m // 12 for m, n in presenze.items() if n > 1}
+    settimane = Counter()
+    for r in caso.retribuzioni:
+        if r.gestione not in (None, "FPLD"):
+            continue
+        if r.imponibile <= 0 or r.settimane <= 0:
+            incompleti.add(r.anno)
+        settimane[r.anno] += r.settimane
+    for anno, n in mesi.items():
+        if anno not in settimane:
+            incompleti.add(anno)
+        elif not settimane_coerenti(n, settimane[anno]):
+            incoerenti.add(anno)
+    return incompleti, incoerenti - incompleti
 
 
 def problema_dati_gs(caso: Caso) -> str:

@@ -30,6 +30,14 @@ def _positivo(x):
     return type(x) in (float, int) and isfinite(x) and x > 0
 
 
+def settimane_coerenti(numero_mesi: int, settimane: float) -> bool:
+    # Confrontare direttamente i due estremi: sottraendo settimane frazionarie
+    # uno scarto di un mese esatto può risultare appena sotto la soglia.
+    minimo = (numero_mesi - 1) * SETTIMANE_ANNO / 12
+    massimo = (numero_mesi + 1) * SETTIMANE_ANNO / 12
+    return minimo < settimane < massimo and settimane <= SETTIMANE_ANNO + 0.01
+
+
 def verifica_anni(gestione: str, mesi: set[int], proprie: list[AnnoRetributivo]) -> Counter:
     # I mesi comuni alle due gestioni restano in entrambe le quote.
     attesi = Counter(m // 12 for m in mesi)
@@ -46,11 +54,7 @@ def verifica_anni(gestione: str, mesi: set[int], proprie: list[AnnoRetributivo])
     for anno, numero in sorted(attesi.items()):
         if anno not in settimane:
             raise ValueError(f"{gestione}: manca la retribuzione del {anno}.")
-        # Confrontare direttamente i due estremi: sottraendo settimane frazionarie
-        # uno scarto di un mese esatto può risultare appena sotto la soglia.
-        minimo = (numero - 1) * SETTIMANE_ANNO / 12
-        massimo = (numero + 1) * SETTIMANE_ANNO / 12
-        if not minimo < settimane[anno] < massimo or settimane[anno] > SETTIMANE_ANNO + 0.01:
+        if not settimane_coerenti(numero, settimane[anno]):
             raise ValueError(f"{gestione} {anno}: settimane non coerenti con i mesi dichiarati.")
 
     return settimane

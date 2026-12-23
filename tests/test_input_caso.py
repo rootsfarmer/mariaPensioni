@@ -132,3 +132,15 @@ def test_anno_fpld_senza_dati_segnalato_nella_stima_ordinaria(modo):
     r = simula(caso_da_dizionario(d), Ipotesi(data_elaborazione=date(2026, 12, 22)))
     assert any(e.importo_mensile for e in r.esiti)
     assert any("FPLD 2010" in a and "inferiore al dovuto" in a for a in r.avvisi) == (modo != "completo")
+
+
+def test_anno_successivo_all_estratto_segnalato(dati):
+    ipotesi = Ipotesi(data_elaborazione=date(2026, 4, 1))
+    prima = simula(caso_da_dizionario(dati), ipotesi)
+    assert not any("successivi alla data dell'estratto" in a for a in prima.avvisi)
+    anno = dati["assistito"]["data_riferimento"].year + 1
+    dati["retribuzioni"].append({"anno": anno, "imponibile": 26000.0, "settimane": 52})
+    dopo = simula(caso_da_dizionario(dati), ipotesi)
+    # Il dato non entra nel calcolo: l'importo resta uguale e l'avviso lo dice.
+    assert [e.importo_mensile for e in dopo.esiti] == [e.importo_mensile for e in prima.esiti]
+    assert any(a.startswith(f"Dati del {anno} successivi alla data dell'estratto") for a in dopo.avvisi)

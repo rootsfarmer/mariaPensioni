@@ -7,6 +7,8 @@ import math
 from dataclasses import dataclass, field
 from datetime import date
 
+from .errori import ErroreConDettagli
+
 INIZIO_CONTRIBUTIVO = date(1996, 1, 1)
 SETTIMANE_18_ANNI = 936  # 18 anni x 52: soglia al 31/12/1995 tra sistema misto e retributivo
 
@@ -64,7 +66,8 @@ class PeriodoAssicurativo:
         tipo = self.tipo.strip().lower()
         if tipo not in TIPI_PERIODO:
             tipi = ", ".join(sorted(TIPI_PERIODO))
-            raise ValueError(f"Tipo di periodo non valido: {self.tipo!r}. Valori ammessi: {tipi}.")
+            raise ErroreConDettagli(f"Tipo di periodo non valido: {self.tipo!r}. Valori ammessi: {tipi}.",
+                                   f"Tipo di periodo non valido. Valori ammessi: {tipi}.")
         object.__setattr__(self, "tipo", tipo)
         if not isinstance(self.gestione, str) or not self.gestione.strip():
             raise ValueError("La gestione del periodo non può essere vuota.")

@@ -30,10 +30,12 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   media settimanale dello stesso periodo. Si escludono dalla sola media della quota B i
   valori pari o inferiori alla soglia, iniziando dai più bassi, fino al 25% delle settimane
   dal 1993 arrotondato per eccesso. L'anzianità resta invariata.
-  **L'applicazione al sistema misto è dedotta** perché la
+  Il periodo vale anche nel sistema misto
+  ([circolare INPS 80/1996, §§ 10.1.3 e 10.2.3](https://www.inps.it/bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare%20numero%2080%20del%2010-4-1996.htm)).
+  **L'esclusione dei valori bassi nel sistema misto è dedotta** perché la
   [circolare INPS 86/1994, § 2.2](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare+numero+86+del+14-3-1994.htm)
-  precede la riforma del 1995. Per gli autonomi con almeno 15 anni al 1992 il periodo
-  di 780 settimane resta da verificare.
+  precede la riforma del 1995. Per gli autonomi con almeno 15 anni al 1992 si usano le
+  ultime 780 settimane (art. 1, commi 17 e 18, L. 335/1995, stessa circolare, § 10.2).
 - Dipendenti civili dello Stato (CTPS, scuola e ministeri; bozza, vedi `esempi/stato.toml`): quote A e B con il
   DPR 1092/1973, ancora da confrontare con un atto INPS di un dipendente civile. Militari e polizia non sono compresi.
 - Casse pubbliche CPDEL, CPS, CPI e CPUG (bozza, vedi `esempi/enti_locali.toml`): quote A e B con le tabelle
@@ -98,7 +100,7 @@ del file, anche con spazi. In WSL il disco G si trova sotto `/mnt/g`.
 Per usare i comandi direttamente, senza menu, si può scrivere ad esempio
 `bash avvia_mariapensioni.sh calcola esempi/cumulo.toml --anonimo --sintesi`.
 Il server per le IA si avvia con `~/venv-mariapensioni/bin/mariapensioni-mcp`.
-I formati accettati sono `sintesi`, `testo` e `json`. In modalità anonima gli errori
+I formati accettati sono `sintesi`, `opzioni`, `testo` e `json`. In modalità anonima gli errori
 di accesso ai file omettono il percorso. Dopo un salvataggio riuscito il server
 restituisce il percorso del PDF richiesto, quindi scegliere cartella e nome
 senza riferimenti personali.
@@ -116,6 +118,7 @@ mariapensioni calcola esempi/contributivo_puro.toml
 mariapensioni calcola esempi/contributivo_puro.toml --dettaglio   # montante anno per anno
 mariapensioni calcola esempi/sistema_misto.toml --json            # risultato in JSON
 mariapensioni calcola esempi/cumulo.toml                         # esempio di periodi in più gestioni
+mariapensioni calcola esempi/cumulo.toml --anonimo --opzioni    # confronto in JSON per le IA
 mariapensioni importa estratto.xml -o caso.toml                   # dall'estratto conto INPS in XML
 mariapensioni importa estratto.xml --ecocert ecocert.pdf -o caso.toml  # con il controllo dell'ECOCERT
 mariapensioni ecocert ecocert.pdf                                 # solo il riepilogo dell'ECOCERT
@@ -162,6 +165,14 @@ un prospetto anonimo può contenere informazioni che rendono riconoscibile la pe
 
 ### Importi del cumulo FPLD e Gestione Separata
 
+Se i periodi FPLD dichiarati non coincidono con le settimane delle retribuzioni,
+oppure mancano dati per un anno, verificare gli anni indicati prima di usare
+la stima ordinaria. Il prospetto lo segnala accanto alle cifre interessate.
+Il JSON completo e la sintesi per le IA aggiungono `anni_fpld_da_verificare`
+solo quando c'è una segnalazione. Il controllo riguarda i casi con periodi
+espliciti. Un problema limitato alla Gestione Separata non rende incompleta
+la stima della sola gestione FPLD.
+
 L'[esempio di cumulo](esempi/cumulo.toml) usa dati inventati. Indicare in `[[periodi]]` i mesi di ogni
 gestione e in `[[retribuzioni]]` anno, gestione, imponibile e settimane. Per la GS serve anche
 `aliquota` di computo in percentuale per ogni riga. I mesi comuni contano una volta per il diritto,
@@ -201,7 +212,10 @@ mariapensioni calcola esempi/cumulo.toml --data-elaborazione 2026-04-01 --anonim
 
 Il PDF si apre con tutte le opzioni in ordine di decorrenza, con maturazione, lordo
 mensile e lordo annuo. Le opzioni senza data sono elencate a parte. Seguono le
-verifiche e il dettaglio della prima decorrenza disponibile.
+verifiche e il dettaglio della prima opzione per cui è disponibile un importo.
+La tabella iniziale conserva l'ordine delle decorrenze anche quando la prima
+prestazione consente di verificare solo il diritto. Il prospetto e la sintesi
+per le IA riportano le date di aggiornamento delle tabelle del programma.
 Le quote si arrotondano solo per la lettura. Il totale usa
 i valori completi. Le pagine aumentano per carriere lunghe o con molti avvisi.
 Il programma conserva il formato di risposta scelto anche con `--pdf`. Non sovrascrive
@@ -209,6 +223,15 @@ file esistenti. Usare un nome neutro e salvare fuori dal progetto. Anche il pros
 anonimo contiene retribuzioni e contributi, da custodire con cura.
 
 ### Uso da parte di un'IA
+
+Il resoconto a video si apre con le opzioni in ordine di decorrenza, come il PDF.
+Per ottenere solo il confronto in JSON usare `--opzioni` o chiedere al server MCP
+`"formato": "opzioni"`. Ogni riga riporta la prestazione, la gestione o variante,
+la maturazione, la decorrenza e gli importi lordi. Un importo non calcolabile è
+`null` con un motivo. La lista `senza_decorrenza` raccoglie gli esiti senza una data.
+Una riga con `da_verificare` richiede il controllo degli anni FPLD indicati.
+Gli importi sono alternativi. Il totale annuo usa i valori prima dell'arrotondamento
+e può quindi differire di qualche centesimo da tredici volte il mensile esposto.
 
 - `--sintesi`: JSON compatto con solo l'essenziale (circa 9 volte più corto del JSON completo),
   così un'IA spende pochi token. Da usare insieme ad `--anonimo`.

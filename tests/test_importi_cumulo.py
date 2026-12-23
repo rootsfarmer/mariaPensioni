@@ -42,6 +42,120 @@ def vecchiaia(c):
     return next(e for e in valuta_cumulo(c, Normativa(), DOMANDA) if e.codice == "cumulo_vecchiaia")
 
 
+def caso_con_stima_ordinaria():
+    c = caso()
+    c.periodi[1] = periodo("FPLD", 2005, 2023)
+    c.retribuzioni.insert(1, AnnoRetributivo(anno=2005, imponibile=10000))
+    c.settimane_totali += 52
+    c.settimane_al_2011 += 52
+    return c
+
+
+@pytest.mark.parametrize("nome", [
+    "Lavoro dipendente", "Lavoro dipendente (FPLD)", "Fondo pensioni lavoratori dipendenti",
+    " fpld ", "FPLD: 52 settimane (2009-2009)",
+])
+def test_stessa_retribuzione_fpld_in_tutte_le_stime(nome):
+    c = caso_con_stima_ordinaria()
+    c.settimane_gestione_separata = 104
+    atteso = simula(c, IPOTESI)
+    assert atteso.esiti[0].importo_mensile and atteso.esiti_computo and atteso.esiti_cumulo[0].importo
+    riga = next(r for r in c.retribuzioni if r.anno == 2009)
+    riga.gestione = nome
+    copia = deepcopy(c)
+    r = simula(c, IPOTESI)
+    assert c == copia
+    assert r.esiti == atteso.esiti
+    assert r.esiti_computo == atteso.esiti_computo
+    assert r.esiti_cumulo == atteso.esiti_cumulo
+    assert r.avvisi == atteso.avvisi
+
+
+@pytest.mark.parametrize("esempio,sigla,nome", [
+    ("gestione_separata", "GS", "Gestione Separata (GS)"),
+    ("artigiano_misto", "ART", "artigiani"),
+    ("sistema_misto", "FPLD", "lavoro dipendente"),
+])
+def test_sigla_e_nome_gestione_senza_periodi(esempio, sigla, nome):
+    c = leggi_caso(f"esempi/{esempio}.toml")
+    atteso = simula(c, IPOTESI)
+    assert c.gestione == sigla and any(e.importo_mensile for e in atteso.esiti)
+    for riga in c.retribuzioni:
+        if riga.gestione in (None, sigla):
+            riga.gestione = nome
+    assert simula(c, IPOTESI).esiti == atteso.esiti
+    c.gestione = nome
+    assert simula(c, IPOTESI).esiti == atteso.esiti
+
+
+def test_stesso_anno_con_sigla_e_nome_non_perde_la_seconda_riga():
+    c = caso_con_stima_ordinaria()
+    atteso = simula(c, IPOTESI)
+    prima = next(r for r in c.retribuzioni if r.anno == 2010)
+    prima.imponibile = 6000
+    prima.settimane = 30
+    c.retribuzioni.append(AnnoRetributivo(anno=2010, imponibile=4000, settimane=22,
+                                          gestione="Lavoro dipendente"))
+    r = simula(c, IPOTESI)
+    assert r.esiti == atteso.esiti
+    assert r.esiti_cumulo == atteso.esiti_cumulo
+
+
+def test_nome_della_gestione_con_nota_libera_non_basta():
+    c = caso_con_stima_ordinaria()
+    c.retribuzioni[3].gestione = "FPLD: altro fondo da verificare"
+    r = simula(c, IPOTESI)
+    assert r.esiti_cumulo[0].importo is None
+    assert any("FPLD 2007" in a for a in r.avvisi)
+
+
+@pytest.mark.parametrize("difetto", ["manca", "zero", "nessuna settimana", "poche", "troppe", "parziale", "doppio"])
+def test_stima_ordinaria_segnala_anno_incompleto(difetto):
+    c = caso_con_stima_ordinaria()
+    riga = next(r for r in c.retribuzioni if r.anno == 2010)
+    if difetto == "manca":
+        c.retribuzioni.remove(riga)
+    elif difetto == "zero":
+        riga.imponibile = 0
+    elif difetto == "nessuna settimana":
+        riga.settimane = 0
+    elif difetto == "poche":
+        riga.settimane = 26
+    elif difetto == "troppe":
+        riga.settimane = 53
+    elif difetto == "parziale":
+        c.anni_incompleti_cumulo = [2010]
+    else:
+        c.periodi.append(periodo("Lavoro dipendente", 2010, 2010))
+    r = simula(c, IPOTESI)
+    assert r.esiti[0].importo_mensile is not None
+    assert r.esiti_cumulo[0].diritto and r.esiti_cumulo[0].importo is None
+    for esito in (r, anonimizza(r)):
+        assert sintesi(esito)["anni_fpld_da_verificare"] == [2010]
+        assert json.loads(resoconto_json(esito))["anni_fpld_da_verificare"] == [2010]
+        testo = resoconto_testo(esito)
+        assert testo.index("Stima ordinaria da verificare") < testo.index("Importo lordo mensile")
+        assert any("FPLD 2010" in a for a in esito.avvisi)
+
+
+def test_stima_ordinaria_completa_con_gs_incompleta():
+    c = caso_con_stima_ordinaria()
+    c.anni_incompleti_gs = [2024]
+    r = simula(c, IPOTESI)
+    assert "anni_fpld_da_verificare" not in sintesi(r)
+    assert "anni_fpld_da_verificare" not in json.loads(resoconto_json(r))
+    assert "Stima ordinaria da verificare" not in resoconto_testo(r)
+
+
+def test_stima_ordinaria_anni_distinti_e_ordinati():
+    c = caso_con_stima_ordinaria()
+    c.anni_incompleti_cumulo = [2012, 2010, 2010]
+    next(r for r in c.retribuzioni if r.anno == 2011).settimane = 13
+    r = simula(c, IPOTESI)
+    assert sintesi(r)["anni_fpld_da_verificare"] == [2010, 2011, 2012]
+    assert "FPLD 2010-2012" in resoconto_testo(r)
+
+
 def test_misto_e_due_json():
     # 1995 dà solo B. Soglia sui coefficienti = 80% × 26,9283 / 19 = 1,133823...
     # Esclusi 2022 e 2023 (104 settimane su un massimo di 247). Rimangono 17 anni.

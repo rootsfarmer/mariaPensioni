@@ -2,20 +2,18 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
-from datetime import date
 from io import BytesIO
 from pathlib import Path
 
 from . import __version__
 from .date_utils import formatta_settimane, servizio_equivalente
 from .import_estratto import CASSE_PUBBLICHE
+from .opzioni import SOLO_DIRITTO, alternative, righe_opzioni, senza_decorrenza
 from .simulazione import Risultato
 
 BLU, TESTO, GRIGIO = "#1F3A5F", "#222222", "#5A5A5A"
 LINEA, CHIARO = "#C8CDD3", "#F3F5F7"
 NORMALE, GRASSETTO = "Helvetica", "Helvetica-Bold"
-SOLO_DIRITTO = "Il programma verifica solo il diritto."
 
 
 def numero(valore, decimali=2):
@@ -24,49 +22,6 @@ def numero(valore, decimali=2):
 
 def euro(valore):
     return numero(valore) + " €"
-
-
-@dataclass
-class Alternativa:
-    nome: str
-    gruppo: str
-    decorrenza: date
-    maturazione: date | None
-    mensile: float | None
-    motivo: str
-    calcoli: tuple
-    quote: tuple
-    annuo: float | None = None
-    opzione: float | None = None
-    integrato: float | None = None
-
-
-def alternative(r):
-    voci = []
-    for e in r.esiti_cumulo:
-        if not e.diritto or not e.decorrenza:
-            continue
-        i = e.importo
-        motivo = e.motivo_senza_importo or SOLO_DIRITTO
-        voci.append(Alternativa(
-            e.nome, "Periodi di più gestioni", e.decorrenza, e.data_maturazione,
-            i.lordo_mensile_13 if i else None, motivo,
-            i.dettaglio_contributivo if i else (),
-            (("FPLD", i.quota_fpld_annua), ("GS", i.quota_gs_annua)) if i else (),
-            i.lordo_annuo if i else None))
-    for esiti, computo in ((r.esiti, r.caso.computo_gs), (r.esiti_computo, True)):
-        for e in esiti:
-            if not e.applicabile or not e.decorrenza or e.esito not in ("maturabile", "già maturato"):
-                continue
-            gruppo = "Computo GS, confronto" if computo else r.caso.gestione
-            quote = [(f"Quota {q.nome}", q.importo_annuo) for q in e.quote_retributive or () if q.settimane]
-            if e.calcolo:
-                quote.append(("Contributiva", e.calcolo.importo_annuo))
-            voci.append(Alternativa(
-                e.nome, gruppo, e.decorrenza, e.data_maturazione, e.importo_mensile,
-                "Controllare i requisiti e gli avvisi.", (e.calcolo,) if e.calcolo else (), tuple(quote),
-                opzione=e.importo_opzione, integrato=e.importo_integrato))
-    return sorted(voci, key=lambda a: a.decorrenza)
 
 
 class Prospetto:
@@ -84,6 +39,8 @@ class Prospetto:
         self.c.setAuthor("mariaPensioni")
         self.r = r
         self.voci = alternative(r)
+        # La prima decorrenza può avere solo il diritto, senza un importo calcolato.
+        self.voce_dettaglio = next((v for v in self.voci if v.mensile is not None), None)
         self.n = 0
 
     def testo(self, x, y, s, pt=10, colore=TESTO, font=NORMALE, destra=False, limite=None):
@@ -166,22 +123,22 @@ class Prospetto:
             motivo = SOLO_DIRITTO if a.motivo == SOLO_DIRITTO else "Vedi nota sotto la tabella"
             t(547, y+34, motivo, 9, GRIGIO, NORMALE, True)
         else:
-            annuo = a.annuo if a.annuo is not None else mensile * 13
+            annuo = a.lordo_annuo(mensile)
             t(459, y+19, euro(mensile), 10.5, TESTO, NORMALE, True, 76)
             t(547, y+19, euro(annuo), 10.5, TESTO, NORMALE, True, 81)
+            if a.da_verificare:
+                t(547, y+34, "Stima da verificare", 9, BLU, GRASSETTO, True)
         self.y += 46
         self.fondo(40, self.y, 515, .55, LINEA)
 
     def sintesi(self):
         r, t = self.r, self.testo
         self.intestazione_opzioni()
-        for a in self.voci:
-            self.riga_opzione(a, a.gruppo, a.mensile)
-            if a.opzione is not None:
-                self.riga_opzione(a, a.gruppo + " • Opzione contributiva", a.opzione)
-            if a.integrato is not None:
-                self.riga_opzione(a, "Con integrazione se spettante per reddito", a.integrato)
+        for voce, gruppo, mensile in righe_opzioni(self.voci):
+            self.riga_opzione(voce, gruppo, mensile)
         self.y += 22
+        if r.anni_fpld_da_verificare:
+            self.paragrafo(r.avviso_stima_ordinaria(), BLU, GRASSETTO)
         for a in self.voci:
             if a.mensile is None and a.motivo != SOLO_DIRITTO:
                 self.paragrafo(f"{a.nome} ({a.gruppo}) — {a.motivo}")
@@ -190,15 +147,7 @@ class Prospetto:
         else:
             self.paragrafo("Da verificare. I dati disponibili non consentono di indicare una decorrenza.")
         # Riportare anche gli esiti senza data, separati dalle decorrenze effettive.
-        sospese = []
-        for esiti, gruppo in ((r.esiti, r.caso.gestione), (r.esiti_computo, "Computo GS")):
-            for e in esiti:
-                if e.applicabile and not e.decorrenza and e.esito != "non applicabile":
-                    sospese.append((e.nome + " • " + gruppo, e.esito))
-        for e in r.esiti_cumulo:
-            if not e.decorrenza:
-                stato = "Preventivo da richiedere" if e.codice == "ricongiunzione" else e.stato.replace("_", " ")
-                sospese.append((e.nome, stato))
+        sospese = list(senza_decorrenza(r))
         if sospese:
             self.y += 12
             self.sezione_breve("Opzioni senza decorrenza", 55)
@@ -253,25 +202,27 @@ class Prospetto:
             else:
                 for p in periodi:
                     self.paragrafo(f"{p.dal:%m/%Y} - {p.al:%m/%Y}     {p.gestione}, {p.tipo}")
-        if self.voci:
-            a = self.voci[0]
-            self.sezione_breve("Calcolo della prima decorrenza — " + a.nome, 98)
-            self.paragrafo(f"Maturazione   {self.maturazione(a.maturazione)}     •     Decorrenza   {a.decorrenza:%d/%m/%Y}")
-            if a.mensile is not None:
-                for nome, importo in a.quote:
-                    self.spazio(25)
-                    t(40, self.y, nome, 11, TESTO, GRASSETTO)
-                    t(545, self.y, euro(importo) + " annui", 11, BLU, GRASSETTO, True)
-                    self.fondo(40, self.y+6, 515, .65, LINEA)
-                    self.y += 24
-                self.spazio(45)
-                self.fondo(40, self.y-10, 515, 38, CHIARO)
-                annuo = a.annuo if a.annuo is not None else a.mensile * 13
-                t(51, self.y+14, "Totale lordo su 13 mensilità", 11, BLU, GRASSETTO)
-                t(543, self.y+14, euro(annuo) + "  /  13  =  " + euro(a.mensile),
-                  11, BLU, GRASSETTO, True, 295)
-                self.y += 45
-                self.paragrafo("Totale calcolato prima di arrotondare le singole quote ai centesimi.")
+        a = self.voce_dettaglio
+        if a is not None:
+            self.sezione_breve("Prima opzione con importo — " + a.nome, 118 + 24 * len(a.quote))
+            self.paragrafo(f"{a.gruppo}   •   Maturazione {self.maturazione(a.maturazione)}"
+                           f"   •   Decorrenza {a.decorrenza:%d/%m/%Y}")
+            if a.da_verificare:
+                self.paragrafo(r.avviso_stima_ordinaria(), BLU, GRASSETTO)
+            for nome, importo in a.quote:
+                self.spazio(25)
+                t(40, self.y, nome, 11, TESTO, GRASSETTO)
+                t(545, self.y, euro(importo) + " annui", 11, BLU, GRASSETTO, True)
+                self.fondo(40, self.y+6, 515, .65, LINEA)
+                self.y += 24
+            self.spazio(65)
+            self.fondo(40, self.y-10, 515, 38, CHIARO)
+            annuo = a.lordo_annuo(a.mensile)
+            t(51, self.y+14, "Totale lordo su 13 mensilità", 11, BLU, GRASSETTO)
+            t(543, self.y+14, euro(annuo) + "  /  13  =  " + euro(a.mensile),
+              11, BLU, GRASSETTO, True, 295)
+            self.y += 45
+            self.paragrafo("Totale calcolato prima di arrotondare le singole quote ai centesimi.")
         self.sezione_breve("Requisiti e alternative")
         for e in r.esiti_cumulo:
             if e.codice == "ricongiunzione":
@@ -306,11 +257,33 @@ class Prospetto:
         for s in r.avvisi:
             if s not in gia_mostrati:
                 self.paragrafo(s)
+        self.aggiornamenti()
+
+    def aggiornamenti(self):
+        from reportlab.lib.utils import simpleSplit
+
+        per_data = {}
+        for nome, data in self.r.aggiornamenti_tabelle.items():
+            per_data.setdefault(data, []).append(nome)
+        if not per_data:
+            return
+        righe = [(data, simpleSplit("  •  ".join(nomi), NORMALE, 9.5, 429))
+                 for data, nomi in sorted(per_data.items())]
+        self.sezione_breve("Aggiornamento delle tabelle", 33 + sum(14 * len(v) + 4 for _, v in righe))
+        for data, nomi in righe:
+            self.spazio(14)
+            self.testo(40, self.y, data.strftime("%d/%m/%Y"), 9.5, BLU, GRASSETTO)
+            for riga in nomi:
+                self.spazio(14)
+                self.testo(122, self.y, riga, 9.5, GRIGIO, limite=430)
+                self.y += 14
+            self.y += 4
 
     def intestazione_anni(self):
         self.pagina("Dettaglio annuale", "Contributi anno per anno")
-        a = self.voci[0]
-        self.paragrafo(f"Quota contributiva della prima decorrenza ({a.decorrenza:%d/%m/%Y}). Importi in euro.")
+        a = self.voce_dettaglio
+        self.testo(40, 116, f"{a.nome}   •   {a.gruppo}   •   {a.decorrenza:%d/%m/%Y}   •   Importi in euro",
+                   10, GRIGIO, limite=515)
         for x, nome in [(45, "ANNO"), (96, "FONDO"), (238, "IMPONIBILE"), (304, "ALIQUOTA"),
                         (386, "CONTRIBUTI"), (464, "FATTORE"), (549, "RIVALUTATI")]:
             self.testo(x, 151, nome, 8.5, BLU, GRASSETTO, x > 100)
@@ -319,7 +292,7 @@ class Prospetto:
     def anni(self):
         self.intestazione_anni()
         stimati = False
-        calcoli = self.voci[0].calcoli
+        calcoli = self.voce_dettaglio.calcoli
         n = sum(len(q.righe) for q in calcoli)
         # Riservare lo spazio per le fonti quando la carriera occupa quasi una pagina.
         passo = 14 if 25 <= n <= 32 else 16
@@ -389,7 +362,7 @@ class Prospetto:
     def genera(self):
         self.sintesi()
         self.dettaglio()
-        if self.voci and self.voci[0].mensile is not None and self.voci[0].calcoli:
+        if self.voce_dettaglio and self.voce_dettaglio.calcoli:
             self.anni()
         self.fonti()
         self.c.save()

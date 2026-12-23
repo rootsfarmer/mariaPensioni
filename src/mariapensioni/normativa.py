@@ -14,6 +14,7 @@ from importlib import resources
 from pathlib import Path
 
 from .avvisi import Avvisi
+from .errori import ErroreConDettagli
 from .pubblici import finestra_anticipata
 
 LIRE_PER_EURO = 1936.27
@@ -458,7 +459,8 @@ class Normativa:
 
     def aliquota_computo(self, gestione: str, anno: int) -> float:
         if gestione not in self._aliquote:
-            raise ValueError(f"Gestione non ancora supportata: {gestione}")
+            raise ErroreConDettagli(f"Gestione non ancora supportata: {gestione}",
+                                   "Gestione non ancora supportata. Verificare le retribuzioni.")
         validi = [p for p in self._aliquote[gestione] if p["dal"] <= anno]
         if not self._aliquote[gestione]:
             raise ValueError(

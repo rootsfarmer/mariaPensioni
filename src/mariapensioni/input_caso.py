@@ -8,6 +8,7 @@ from pathlib import Path
 from sys import float_info
 
 from .cumulo import _normalizza_gestione
+from .errori import ErroreConDettagli
 from .modelli import AnnoRetributivo, Caso, ContributiAnno, PeriodoAssicurativo
 
 _CAMPI_CASO = {
@@ -79,7 +80,8 @@ def _righe(dati: dict, sezione: str, ammessi: set[str]):
             raise ValueError(f"{contesto} deve essere una tabella TOML.")
         sconosciuti = set(riga) - ammessi
         if sconosciuti:
-            raise ValueError(f"{contesto}, campi sconosciuti: {', '.join(sorted(sconosciuti))}.")
+            raise ErroreConDettagli(f"{contesto}, campi sconosciuti: {', '.join(sorted(sconosciuti))}.",
+                                   f"{contesto}, controllare i nomi dei campi.")
         if "anno" in ammessi:
             anno = riga.get("anno")
             if type(anno) is not int or not 1 <= anno <= 9999:
@@ -106,13 +108,15 @@ def leggi_caso(percorso: str | Path) -> Caso:
 def caso_da_dizionario(dati: dict) -> Caso:
     sezioni = set(dati) - {"assistito", "retribuzioni", "contributi", "periodi"}
     if sezioni:
-        raise ValueError(f"Sezioni o campi fuori tabella non riconosciuti: {', '.join(sorted(sezioni))}.")
+        raise ErroreConDettagli(f"Sezioni o campi fuori tabella non riconosciuti: {', '.join(sorted(sezioni))}.",
+                               "Sezioni o campi fuori tabella non riconosciuti.")
     if not isinstance(dati.get("assistito"), dict):
         raise ValueError("Indicare la sezione [assistito].")
     assistito = dati["assistito"].copy()
     sconosciuti = set(assistito) - _CAMPI_CASO
     if sconosciuti:
-        raise ValueError(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}")
+        raise ErroreConDettagli(f"Campi non riconosciuti nella sezione [assistito]: {', '.join(sorted(sconosciuti))}",
+                               "Campi non riconosciuti nella sezione [assistito].")
     _controlla_assistito(assistito)
     retribuzioni = []
     for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs"):

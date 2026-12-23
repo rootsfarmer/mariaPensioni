@@ -22,6 +22,7 @@ def test_sintesi_compatta(capsys):
     assert vecchiaia["lordo_mensile_13"] == 2109.07
     assert vecchiaia["decorrenza"] == "2029-01-01"
     assert dati["posizione"]["sistema"] == "misto"
+    assert dati["aggiornamenti_tabelle"] == json.loads(completo)["aggiornamenti_tabelle"]
     assert len(sintesi) < len(completo) / 3  # molti meno token del JSON completo
     assert "Esempio misto" not in sintesi and "1961-09-12" not in sintesi  # anonimo
 
@@ -74,3 +75,39 @@ def test_data_ia_non_valida_non_ripetuta():
 
     esito = calcola_pensione(MISTO, data_elaborazione="RISERVATO")
     assert esito.startswith("Errore") and "AAAA-MM-GG" in esito and "RISERVATO" not in esito
+
+
+@pytest.mark.parametrize("modifica,contesto", [
+    ("assistito", "assistito"), ("gestione", "Gestione"), ("tipo", "periodo"),
+    ("retribuzioni", "retribuzioni"), ("sezione", "Sezioni"),
+])
+def test_errore_anonimo_non_rivela_dati_del_caso(tmp_path, capsys, modifica, contesto):
+    testo = (ESEMPI / "cumulo.toml").read_text(encoding="utf-8")
+    if modifica == "gestione":
+        testo = testo.replace('gestione = "FPLD"', 'gestione = "RISERVATO"', 1)
+    elif modifica == "tipo":
+        testo = testo.replace('tipo = "lavoro"', 'tipo = "RISERVATO"', 1)
+    elif modifica == "sezione":
+        testo += "\n[RISERVATO]\n"
+    else:
+        chiave = "[assistito]" if modifica == "assistito" else "[[retribuzioni]]"
+        testo = testo.replace(chiave, chiave + "\nRISERVATO = 1", 1)
+    file = tmp_path / "prova.toml"
+    file.write_text(testo, encoding="utf-8")
+    assert main(["calcola", str(file), "--anonimo", "--opzioni"]) == 2
+    uscita = capsys.readouterr()
+    assert not uscita.out and "RISERVATO" not in uscita.err and contesto in uscita.err
+    assert main(["calcola", str(file)]) == 2
+    assert "RISERVATO" in capsys.readouterr().err
+    pytest.importorskip("mcp")
+    from mariapensioni.server_mcp import calcola_pensione
+    esito = calcola_pensione(str(file), formato="opzioni")
+    assert esito.startswith("Errore") and contesto in esito and "RISERVATO" not in esito
+
+
+def test_percorso_nascosto_anche_nel_terminale(tmp_path, capsys):
+    assert main(["calcola", str(tmp_path / "RISERVATO.toml"), "--anonimo"]) == 2
+    assert "RISERVATO" not in capsys.readouterr().err
+    pdf = tmp_path / "RISERVATO" / "file.pdf"
+    assert main(["calcola", MISTO, "--anonimo", "--pdf", str(pdf)]) == 2
+    assert "RISERVATO" not in capsys.readouterr().err

@@ -117,7 +117,7 @@ def test_esattamente_15_anni_regola_precedente(gestione, periodo):
     b = quota_b(anni, gestione, avvisi)
     assert b.settimane_media == periodo
     assert not any("escluse" in s for s in avvisi)
-    assert any("780 settimane" in s for s in avvisi) == (gestione != "FPLD")
+    assert not any("780 settimane" in s for s in avvisi)
 
 
 @pytest.mark.parametrize("esempio,importo", [("enti_locali", 1298.853550873239), ("stato", 2761.1684009692112)])

@@ -81,8 +81,8 @@ def test_quote_a_e_b_artigiano():
     assert b.settimane_media == pytest.approx(780)
     assert b.retribuzione_media == pytest.approx(20000 * 18.7123 / 15)
     assert b.importo_annuo == pytest.approx(20000 * 18.7123 / 15 * 100 / 52 * 0.02)
-    # Il periodo della quota B degli autonomi è segnalato come da verificare.
-    assert any("780 settimane" in testo for testo in avvisi.come_lista())
+    # Le 780 settimane sono confermate dall'art. 1, c. 18, L. 335/1995: nessun avviso.
+    assert not any("780 settimane" in testo for testo in avvisi.come_lista())
 
 
 def test_vecchiaia_autonomi_senza_cessazione():

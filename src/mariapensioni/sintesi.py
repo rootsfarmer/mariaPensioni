@@ -74,6 +74,7 @@ def sintesi(r: Risultato) -> dict:
         "programma": f"mariaPensioni {__version__}",
         "anonimo": r.anonimo,
         "data_elaborazione": _data(r.ipotesi.data_elaborazione),
+        "aggiornamenti_tabelle": {nome: _data(data) for nome, data in r.aggiornamenti_tabelle.items()},
         "ipotesi": {
             "tasso_capitalizzazione_futuro": r.ipotesi.tasso_capitalizzazione_futuro,
             "inflazione_futura": r.ipotesi.inflazione_futura,
@@ -93,6 +94,8 @@ def sintesi(r: Risultato) -> dict:
         "ipotesi_e_limiti": r.avvisi,
         "avvertenza": r.avvertenza,
     }
+    if r.anni_fpld_da_verificare:
+        dati["anni_fpld_da_verificare"] = r.anni_fpld_da_verificare
     if c.gestione in CASSE_PUBBLICHE.values():
         dati["posizione"]["servizio_equivalente"] = servizio_equivalente(c.settimane_totali)
     if r.esiti_computo:

@@ -239,7 +239,8 @@ def calcola_quote(
         settimane_media_a = normativa.settimane_media(caso.gestione, "A", Avvisi())
         media_a, usate_a = retribuzione_media(anni, settimane_media_a, "A", anno_d, normativa, ipotesi, avvisi)
     # Circ. INPS 50 del 23/02/1993, §§ 4.1.1 e 4.1.2. L'anzianità al 1992 è quella
-    # della singola gestione. Nel misto l'applicazione della circ. 86/1994 è dedotta.
+    # della singola gestione. Per il misto il periodo è nella circ. INPS 80/1996, §§ 10.1.3
+    # e 10.2.3. L'esclusione dei valori bassi (circ. 86/1994) resta dedotta.
     if caso.settimane_al_1992 < SETTIMANE_15_ANNI:
         dal_1993 = [a for a in anni if a.anno >= 1993]
         if caso.gestione in ("FPLD", "ART", "COM"):

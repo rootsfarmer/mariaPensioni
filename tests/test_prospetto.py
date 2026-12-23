@@ -83,9 +83,53 @@ def test_importo_assente_non_diventa_zero(tmp_path):
     pagine = leggi(salva_pdf(r, tmp_path / "incompleto.pdf"))
     assert "Non calcolato" in pagine[0] and "684,23" not in pagine[0]
     assert "GS 2025" in pagine[0]
+    # Il cumulo resta in testa, il dettaglio passa alla prima stima disponibile.
+    testo = " ".join(pagine[1:])
+    assert "Prima opzione con importo" in testo
+    assert "Contributi anno per anno" in testo
+    assert "01/05/2030" in testo and "547,95" in testo
+    assert "Quota contributiva della prima decorrenza" not in testo
     r.esiti = []
     r.esiti_cumulo = []
     assert "Da verificare" in leggi(salva_pdf(r, tmp_path / "senza-date.pdf"))[0]
+
+
+@pytest.mark.parametrize("nome", ["cumulo", "enti_locali", "sistema_misto", "misto_con_computo"])
+def test_date_tabelle_coerenti_fra_pdf_e_json(nome, tmp_path):
+    from mariapensioni.report_testo import resoconto_json
+    from mariapensioni.sintesi import sintesi
+
+    r = simula(leggi_caso(ESEMPI / f"{nome}.toml"), Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    assert sintesi(r)["aggiornamenti_tabelle"] == json.loads(resoconto_json(r))["aggiornamenti_tabelle"]
+    testo = " ".join(" ".join(leggi(salva_pdf(r, tmp_path / "date.pdf"))).split())
+    assert "Aggiornamento delle tabelle" in testo
+    for tabella, data in r.aggiornamenti_tabelle.items():
+        assert tabella in testo
+        assert data.strftime("%d/%m/%Y") in testo
+
+
+def test_solo_diritto_senza_quote_inventate(tmp_path):
+    r = simula(leggi_caso(ESEMPI / "cumulo.toml"), Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
+    r.esiti = []
+    r.esiti_cumulo = [e for e in r.esiti_cumulo if e.codice.startswith("totalizzazione")]
+    testo = " ".join(leggi(salva_pdf(r, tmp_path / "solo_diritto.pdf")))
+    assert "solo il diritto" in testo
+    assert "Contributi anno per anno" not in testo
+    assert "Totale lordo su 13 mensilità" not in testo
+    assert "Calcolo della prima decorrenza" not in testo
+
+
+def test_pdf_avviso_visibile_vicino_alla_stima_ordinaria(tmp_path):
+    from mariapensioni.anonimo import anonimizza
+    from test_importi_cumulo import caso_con_stima_ordinaria, IPOTESI
+
+    c = caso_con_stima_ordinaria()
+    c.anni_incompleti_cumulo = [2010]
+    r = anonimizza(simula(c, IPOTESI))
+    pagine = leggi(salva_pdf(r, tmp_path / "attenzione.pdf"))
+    assert "Stima da verificare" in pagine[0]
+    assert "FPLD 2010" in pagine[0]
+    assert "Importi lordi stimati" in pagine[0]
 
 
 @pytest.mark.parametrize("diretto", [True, False])

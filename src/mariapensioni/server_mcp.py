@@ -19,29 +19,15 @@ from datetime import date
 from mcp.server.mcpserver import MCPServer  # libreria mcp, versione 2
 
 from .anonimo import anonimizza
+from .errori import descrizione
 from .input_caso import leggi_caso
 from .modelli import Ipotesi
+from .opzioni import opzioni_json
 from .report_testo import resoconto_json, resoconto_testo
 from .simulazione import simula
 from .sintesi import sintesi_json
 
 server = MCPServer("mariaPensioni")
-
-
-def _errore_file(errore: OSError, anonimo: bool, *, pdf: bool = False) -> str:
-    """Un errore del sistema operativo può contenere il percorso personale completo."""
-    prefisso = "Errore PDF" if pdf else "Errore"
-    if not anonimo:
-        return f"{prefisso}: {errore}"
-    if isinstance(errore, FileExistsError):
-        motivo = "Il file esiste già. Scegliere un altro nome."
-    elif isinstance(errore, FileNotFoundError):
-        motivo = "Cartella di destinazione non trovata." if pdf else "File del caso non trovato."
-    elif isinstance(errore, PermissionError):
-        motivo = "Accesso negato. Verificare i permessi del file e della cartella."
-    else:
-        motivo = "Verificare il percorso e la disponibilità del file."
-    return f"{prefisso}: {motivo}"
 
 
 @server.tool()
@@ -58,7 +44,8 @@ def calcola_pensione(
 
     percorso: file del caso (.toml) o estratto conto INPS (.xml) su questo computer.
     anonimo: True (predefinito) toglie nome e date di nascita dal risultato.
-    formato: "sintesi" (compatto, predefinito), "testo" (resoconto leggibile),
+    formato: "sintesi" (compatto, predefinito), "opzioni" (confronto in ordine di decorrenza),
+             "testo" (resoconto leggibile),
              "json" (completo, anche il montante anno per anno: molto lungo).
     data_elaborazione: AAAA-MM-GG, predefinita oggi.
     inflazione, tasso_futuro: ipotesi in percentuale (1,5 e 3,0 predefinite).
@@ -66,8 +53,9 @@ def calcola_pensione(
          Il PDF segue la stessa scelta di anonimato del risultato. Non sovrascrive.
     Le simulazioni sono indicative: requisiti e importi definitivi li stabilisce l'INPS.
     """
-    if formato not in ("sintesi", "testo", "json"):
-        return "Errore: formato non riconosciuto. Scegliere sintesi, testo o json."
+    formati = {"sintesi": sintesi_json, "opzioni": opzioni_json, "testo": resoconto_testo, "json": resoconto_json}
+    if formato not in formati:
+        return "Errore: formato non riconosciuto. Scegliere sintesi, opzioni, testo o json."
     try:
         data = date.fromisoformat(data_elaborazione) if data_elaborazione is not None else None
     except (TypeError, ValueError):
@@ -78,25 +66,20 @@ def calcola_pensione(
         risultato = simula(caso, ipotesi)
     except OverflowError:
         return "Errore: valori fuori intervallo. Verificare date, importi e tassi."
-    except OSError as errore:
-        return _errore_file(errore, anonimo)
-    except (ValueError, TypeError) as errore:
-        return f"Errore: {errore}"
+    except (OSError, ValueError, TypeError) as errore:
+        return f"Errore: {descrizione(errore, anonimo)}"
     if anonimo:
         risultato = anonimizza(risultato)
     testo = formato == "testo"
-    risposta = (resoconto_testo(risultato) if testo else
-                resoconto_json(risultato) if formato == "json" else sintesi_json(risultato))
+    risposta = formati[formato](risultato)
     if pdf is None:
         return risposta
     import json
     from .prospetto import salva_pdf
     try:
         percorso_pdf = str(salva_pdf(risultato, pdf))
-    except OSError as errore:
-        return _errore_file(errore, anonimo, pdf=True)
-    except (ValueError, ImportError) as errore:
-        return f"Errore PDF: {errore}"
+    except (OSError, ValueError, ImportError) as errore:
+        return f"Errore PDF: {descrizione(errore, anonimo, pdf=True)}"
     if testo:
         return risposta + "\nPDF: " + percorso_pdf
     return json.dumps({**json.loads(risposta), "pdf": percorso_pdf}, ensure_ascii=False)

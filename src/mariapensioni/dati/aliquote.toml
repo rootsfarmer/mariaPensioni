@@ -12,8 +12,10 @@
 #   Meno di 15 anni al 31/12/1992 nella singola gestione: media_quota_a più tutte le settimane
 #   dal 1993 (circ. INPS 50 del 23/02/1993, punti 4.1.1 e 4.1.2, D.Lgs. 503/1992, art. 3).
 #   Solo dalla media B si escludono le settimane basse dal 1993 (D.Lgs. 373/1993, art. 2,
-#   circ. INPS 86 del 14/03/1994, punto 2.2). Applicazione al sistema misto dedotta.
-#   Per ART e COM resta da verificare media_quota_b = 780 con almeno 15 anni al 1992.
+#   circ. INPS 86 del 14/03/1994, punto 2.2). Nel misto il periodo è confermato dalla
+#   circ. INPS 80 del 10/04/1996, punti 10.1.3 e 10.2.3. L'esclusione resta dedotta.
+#   ART e COM con almeno 15 anni al 1992: 520 settimane più il 66,6% di quelle dal 1996,
+#   con il limite di 780 ormai raggiunto (art. 1, c. 17-18, L. 335/1995; circ. 80/1996, punto 10.2).
 # Le voci elencate in "da_verificare" producono un avviso nel resoconto.
 #
 # tipo = "pubblici": casse dei dipendenti pubblici (CPDEL, CPS, CPI, CPUG). Le quote A e B si calcolano
@@ -38,8 +40,7 @@ nome = "Gestione artigiani"
 tipo = "autonomi"
 media_quota_a = 520
 media_quota_b = 780
-fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); D.Lgs. 503/1992 (quota B, ultimi 15 anni)"
-da_verificare = ["media_quota_b"]
+fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); art. 1, c. 18, L. 335/1995 (quota B, ultimi 15 anni)"
 periodi = [
     # Aliquota IVS a carico del titolare: è anche l'aliquota di computo del montante.
     # Dal 2012 sale di 0,45 punti l'anno fino al 24% (art. 24, c. 22, DL 201/2011).
@@ -58,8 +59,8 @@ nome = "Gestione commercianti"
 tipo = "autonomi"
 media_quota_a = 520
 media_quota_b = 780
-fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); D.Lgs. 503/1992 (quota B, ultimi 15 anni)"
-da_verificare = ["media_quota_b", "aliquote"]
+fonte_medie = "art. 5 L. 233/1990 (quota A, redditi degli ultimi 10 anni); art. 1, c. 18, L. 335/1995 (quota B, ultimi 15 anni)"
+da_verificare = ["aliquote"]
 periodi = [
     # Il contributo dei commercianti comprende anche l'aliquota aggiuntiva per l'indennizzo
     # di cessazione dell'attività (0,09%, dal 2022 0,48%: in tutto 24,48%), che finanzia

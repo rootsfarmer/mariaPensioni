@@ -13,8 +13,10 @@ from datetime import date
 
 from . import __version__
 from .anonimo import anonimizza
+from .errori import descrizione
 from .input_caso import leggi_caso
 from .modelli import Ipotesi
+from .opzioni import opzioni_json
 from .report_testo import DEDICA, LINK_DONAZIONI, NOME_PROGRAMMA, resoconto_json, resoconto_testo
 from .simulazione import simula
 from .sintesi import sintesi_json
@@ -46,10 +48,12 @@ def _crea_parser() -> argparse.ArgumentParser:
 
     calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML o XML")
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
-    calcola.add_argument("--json", action="store_true", help="risultato in formato JSON")
+    formati = calcola.add_mutually_exclusive_group()
+    formati.add_argument("--json", action="store_true", help="risultato in formato JSON")
+    formati.add_argument("--opzioni", action="store_true", help="confronto in JSON, in ordine di decorrenza")
     calcola.add_argument("--pdf", metavar="FILE", help="salva anche il prospetto in un nuovo file .pdf")
     calcola.add_argument("--dettaglio", action="store_true", help="mostra il montante anno per anno")
-    calcola.add_argument(
+    formati.add_argument(
         "--sintesi", action="store_true",
         help="risultato in JSON compatto, solo l'essenziale (per un'IA: pochi token)",
     )
@@ -121,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             caso = leggi_caso(args.caso)
         except (OSError, ValueError, TypeError) as errore:
-            print(f"Errore nel file del caso: {errore}", file=sys.stderr)
+            print(f"Errore nel file del caso: {descrizione(errore, args.anonimo)}", file=sys.stderr)
             return 2
         try:
             ipotesi = Ipotesi.da_percentuali(args.tasso_futuro, args.inflazione, args.data_elaborazione)
@@ -130,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Errore: valori fuori intervallo. Verificare date, importi e tassi.", file=sys.stderr)
             return 2
         except ValueError as errore:
-            print(f"Errore: {errore}", file=sys.stderr)
+            print(f"Errore: {descrizione(errore, args.anonimo)}", file=sys.stderr)
             return 2
         if args.anonimo:
             risultato = anonimizza(risultato)
@@ -139,9 +143,11 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 salva_pdf(risultato, args.pdf)
             except (OSError, ValueError, ImportError) as errore:
-                print(f"Errore PDF: {errore}", file=sys.stderr)
+                print(f"Errore PDF: {descrizione(errore, args.anonimo, pdf=True)}", file=sys.stderr)
                 return 2
-        if args.sintesi:
+        if args.opzioni:
+            print(opzioni_json(risultato))
+        elif args.sintesi:
             print(sintesi_json(risultato))
         elif args.json:
             print(resoconto_json(risultato))

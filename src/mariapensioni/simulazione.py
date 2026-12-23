@@ -7,8 +7,9 @@ from datetime import date
 
 from .avvisi import Avvisi, elenca_anni
 from .computo import computo_pertinente, condizioni_mancanti
-from .cumulo import EsitoCumulo, _normalizza_gestione, problema_dati_gs, valuta_cumulo
+from .cumulo import EsitoCumulo, _normalizza_gestione, controlla_anni_fpld, problema_dati_gs, valuta_cumulo
 from .date_utils import eta_in_mesi
+from .errori import ErroreConDettagli
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
@@ -60,18 +61,44 @@ class Risultato:
     esiti_computo: list[EsitoPrestazione] = field(default_factory=list)
     # Il cumulo può includere anche le due quote e il totale.
     esiti_cumulo: list[EsitoCumulo] = field(default_factory=list)
+    anni_fpld_da_verificare: list[int] = field(default_factory=list)
+
+    def avviso_stima_ordinaria(self) -> str:
+        if not self.anni_fpld_da_verificare:
+            return ""
+        anni = elenca_anni(set(self.anni_fpld_da_verificare))
+        return f"Stima ordinaria da verificare. Controllare periodi, settimane e retribuzioni FPLD {anni}."
+
+
+def _caso_con_sigle(caso: Caso) -> Caso:
+    """Usa gli stessi codici per le quote ordinarie, il computo e il cumulo.
+
+    Un'etichetta ambigua resta tale. I nomi delle casse pubbliche, non gestite
+    dal cumulo, non vengono sostituiti. Il caso consegnato dall'utente resta intatto.
+    """
+    def sigla(nome):
+        codice = _normalizza_gestione(nome)
+        return codice if codice in {"FPLD", "GS", "ART", "COM"} else nome
+
+    def con_sigla(riga):
+        codice = sigla(riga.gestione) if riga.gestione else None
+        return replace(riga, gestione=codice) if codice != riga.gestione else riga
+
+    return replace(caso, gestione=sigla(caso.gestione),
+                   retribuzioni=[con_sigla(r) for r in caso.retribuzioni],
+                   contributi_per_anno=[con_sigla(r) for r in caso.contributi_per_anno])
 
 
 def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | None = None) -> Risultato:
+    caso = _caso_con_sigle(caso)
     ipotesi = ipotesi or Ipotesi()
     normativa = normativa or Normativa()
     avvisi = Avvisi()
 
     if not normativa.gestione_supportata(caso.gestione):
-        raise ValueError(
-            f"Gestione {caso.gestione} non ancora supportata: si calcolano "
-            f"{', '.join(normativa.gestioni_supportate())}."
-        )
+        ammesse = ", ".join(normativa.gestioni_supportate())
+        raise ErroreConDettagli(f"Gestione {caso.gestione} non ancora supportata: si calcolano {ammesse}.",
+                               f"Gestione non ancora supportata. Gestione da scegliere fra {ammesse}.")
     if caso.gestione == "GS" and not caso.contributivo_puro and not caso.periodi:
         raise ValueError(
             "Gestione Separata con contributi prima del 1996 (in altre gestioni): indicare come "
@@ -104,12 +131,20 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         caso.gestione == "GS" or caso.computo_gs or computo_pertinente(caso)
     ) else ""
     esiti = _esiti(caso, normativa, ipotesi, avvisi, problema_gs)
-    senza_dati = _anni_fpld_senza_dati(caso)
-    if senza_dati and any(e.importo_mensile is not None for e in esiti):
+    senza_dati, incoerenti = controlla_anni_fpld(caso)
+    if senza_dati:
         avvisi.aggiungi(
             f"FPLD {elenca_anni(senza_dati)}: retribuzioni o settimane da completare. "
             "La stima ordinaria può essere inferiore al dovuto."
         )
+    if incoerenti:
+        avvisi.aggiungi(f"FPLD {elenca_anni(incoerenti)}: controllare i periodi sovrapposti o le settimane "
+                        "non coerenti con i mesi dichiarati. La stima ordinaria può risentirne.")
+    # Il calcolo legge l'estratto fino alla sua data. Il futuro si indica con i campi appositi.
+    oltre = {x.anno for x in (*caso.retribuzioni, *caso.contributi_per_anno) if x.anno > caso.data_riferimento.year}
+    if oltre:
+        avvisi.aggiungi(f"Dati del {elenca_anni(oltre)} successivi alla data dell'estratto: non calcolati. Aggiornare "
+                        "data_riferimento oppure usare retribuzione_annua_futura e settimane_annue_future.")
     # 2. Domande da fare all'assistito e controlli da eseguire (solo quelli che servono).
     verifiche = elenca_verifiche(caso, esiti)
     # 3. Computo nella Gestione Separata: se è possibile, si rifà tutto il calcolo per confronto.
@@ -151,21 +186,9 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         | ({"casse pubbliche (tabelle 965/1965, 16/1986 e 1092/1973, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
         esiti_computo=esiti_computo,
+        anni_fpld_da_verificare=sorted(senza_dati | incoerenti),
         esiti_cumulo=valuta_cumulo(caso, normativa, ipotesi.data_elaborazione, ipotesi) if caso.periodi else [],
     )
-
-
-def _anni_fpld_senza_dati(caso: Caso) -> set[int]:
-    """Anni che il calcolo ordinario non può contare per intero, nei casi con i periodi elencati.
-
-    Il cumulo in questi casi si ferma. La stima ordinaria resta, ma va detto che è incompleta.
-    """
-    if caso.gestione != "FPLD" or not caso.periodi:
-        return set()
-    con_dati = {r.anno for r in caso.retribuzioni if _normalizza_gestione(r.gestione or caso.gestione) == "FPLD"}
-    nei_periodi = {a for p in caso.periodi if _normalizza_gestione(p.gestione) == "FPLD"
-                   for a in range(p.dal.year, p.al.year + 1)}
-    return set(caso.anni_incompleti_cumulo) | (nei_periodi - con_dati)
 
 
 def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi,
