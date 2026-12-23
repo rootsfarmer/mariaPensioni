@@ -230,3 +230,14 @@ def test_retribuzioni_basse_solo_con_meno_di_15_anni(al_1992, media, avviso):
     assert quota.retribuzione_media == pytest.approx(media)
     note = [a for a in avvisi if "12 mesi esclusi" in a and "dedotta" in a]
     assert bool(note) is avviso
+
+
+def test_retribuzioni_basse_e_riduzione_legge_213():
+    # Stesse retribuzioni della prova precedente: media B 32.675 (senza esclusione sarebbe 27.282,50).
+    # Vecchio = 12.327,60 + 3,136% x 32.675 = 13.352,29. Nuovo = 9.000 + 7% x 32.675 = 11.287,25.
+    # Si paga il minore. Senza esclusione il nuovo sarebbe 10.909,78.
+    e, _ = esito(ente_locale(retribuzioni=[AnnoRetributivo(anno=a, imponibile=v) for a, v in
+                                          [(2022, 10000), (2023, 30000), (2024, 30000), (2025, 36000)]]), "anticipata")
+    assert parte_retributiva(e) == pytest.approx(11287.25 / 13)
+    nota = next(n for n in e.note if n.startswith("L. 213/2023"))
+    assert "vecchio importo 1.027,10 €, nuovo importo 868,25 €, riduzione 158,85 €" in nota

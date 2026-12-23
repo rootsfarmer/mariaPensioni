@@ -3,6 +3,7 @@
 import json
 from copy import deepcopy
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -609,3 +610,59 @@ def test_totalizzazione_senza_importi_parziali():
     c.retribuzioni[-1].aliquota = None
     e = totalizzazione(c)
     assert e.diritto and e.importo is None and e.motivo_senza_importo
+
+
+def test_totalizzazione_con_piu_di_dieci_anni_prima_del_1996():
+    # FPLD 1983-1995 (13 anni), GS 2014-2025. Conto separato dal motore (D.Lgs. 180/1997, circ. INPS 181/2001).
+    c = caso()
+    c.periodi = [periodo("FPLD", 1983, 1995), periodo("GS", 2014, 2025)]
+    c.primo_contributo = c.periodi[0].dal
+    c.retribuzioni = [AnnoRetributivo(anno=y, imponibile=10000, gestione="FPLD" if y < 1996 else "GS",
+                                      aliquota=None if y < 1996 else 25) for y in [*range(1983, 1996), *range(2014, 2026)]]
+    aliquote = [25.51, 25.51, 25.51, 25.92, 25.92, 26.09, 26.47, 26.97, 26.97, 27.12]  # 1986-1995
+    tassi = [1.142703, 1.126341, 1.115314, 1.105217, 1.101013, 1.097075, 1.088611, 1.07299, 1.065726]  # 1986-1994
+    somma = 0
+    for aliquota, tasso in zip(aliquote, [*tassi, 1]):
+        somma = (somma + 100 * aliquota) * tasso  # ogni anno si rivaluta insieme ai precedenti
+    # 1983, 1984 e 1985 valgono 24,51 / 33 di anno: 33% è la media delle aliquote dal 2016 al 2025.
+    montante_1995 = somma / 10 * (10 + 3 * 24.51 / 33)
+    i = totalizzazione(c).importo
+    assert i.sistema_fpld == "contributivo"
+    assert i.quota_fpld_annua == pytest.approx(montante_1995 * 1.062054 * 2.1718951542 * .05708)
+
+
+@pytest.mark.parametrize("sesso,settimane,decorrenza,atteso", [
+    ("F", 2175, date(2026, 12, 31), True),   # 41 anni e 10 mesi
+    ("F", 2174, date(2026, 12, 31), False),
+    ("M", 2227, date(2026, 12, 31), True),   # 42 anni e 10 mesi
+    ("M", 2226, date(2026, 12, 31), False),
+    ("M", 2227, date(2027, 1, 1), False),    # dal 2027 serve un mese in più
+    ("M", 2231, date(2027, 1, 1), True),
+])
+def test_anticipata_autonoma_ai_limiti(sesso, settimane, decorrenza, atteso):
+    from mariapensioni.importi_cumulo import _pensione_autonoma
+
+    c = caso()
+    c.sesso, c.data_nascita, c.settimane_totali = sesso, date(1966, 1, 1), settimane
+    assert _pensione_autonoma(c, decorrenza, Normativa()) is atteso
+
+
+def test_avvertenze_totalizzazione_uguali_nei_formati(tmp_path):
+    pytest.importorskip("reportlab")
+    pytest.importorskip("mcp")
+    PdfReader = pytest.importorskip("pypdf").PdfReader
+    from mariapensioni.prospetto import salva_pdf
+    from mariapensioni.server_mcp import calcola_pensione
+
+    file = Path(__file__).resolve().parents[1] / "esempi" / "cumulo.toml"
+    r = anonimizza(simula(leggi_caso(file), Ipotesi(data_elaborazione=date(2026, 4, 1))))
+    attese = next(e for e in r.esiti_cumulo if e.codice == "totalizzazione_vecchiaia").importo.avvisi
+    assert len(attese) == 2
+    unito = lambda testo: " ".join(testo.split())
+    pdf = " ".join(p.extract_text() for p in PdfReader(salva_pdf(r, tmp_path / "prova.pdf")).pages)
+    formati = [resoconto_testo(r), pdf, json.dumps(json.loads(resoconto_json(r)), ensure_ascii=False),
+               json.dumps(sintesi(r), ensure_ascii=False),
+               json.dumps(json.loads(calcola_pensione(str(file), formato="opzioni", data_elaborazione="2026-04-01")),
+                          ensure_ascii=False)]
+    for testo in formati:
+        assert all(unito(avviso) in unito(testo) for avviso in attese)
