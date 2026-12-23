@@ -87,14 +87,14 @@ periodi = []
 # Casse pubbliche: aliquota di computo 33%, art. 1, c. 10, L. 335/1995 ("iscritti all'assicurazione
 # generale obbligatoria ed alle forme sostitutive ed esclusive della medesima": letto su Normattiva).
 # Che queste quattro casse siano "forme esclusive" non e' scritto in quel testo: DA VERIFICARE.
-# media_quota_b come FPLD (520 settimane), da verificare; la quota A usa l'ultima retribuzione annua.
+# media_quota_b: ultimi dieci anni con almeno 15 anni al 1992 (art. 7, c. 2, D.Lgs. 503/1992). Con meno
+# di 15 anni si usano gli anni dal 1993 (c. 1). La quota A usa l'ultima retribuzione annua.
 
 [gestioni.CPDEL]
 nome = "Cassa pensioni dipendenti enti locali"
 tipo = "pubblici"
 tabella = "L_965_1965"
 media_quota_b = 520
-da_verificare = ["media_quota_b"]
 periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
 
 [gestioni.CPS]
@@ -102,7 +102,6 @@ nome = "Cassa pensioni sanitari"
 tipo = "pubblici"
 tabella = "L_965_1965"
 media_quota_b = 520
-da_verificare = ["media_quota_b"]
 periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
 
 [gestioni.CPI]
@@ -110,7 +109,6 @@ nome = "Cassa pensioni insegnanti"
 tipo = "pubblici"
 tabella = "L_965_1965"
 media_quota_b = 520
-da_verificare = ["media_quota_b"]
 periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
 
 [gestioni.CPUG]
@@ -118,7 +116,6 @@ nome = "Cassa pensioni ufficiali giudiziari"
 tipo = "pubblici"
 tabella = "L_16_1986"
 media_quota_b = 520
-da_verificare = ["media_quota_b"]
 periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]
 
 # Dipendenti civili dello Stato (scuola, ministeri). NON militari e polizia, che hanno regole proprie.
@@ -132,5 +129,4 @@ tabella = "DPR_1092_1973"
 legge_213 = false
 quota_a_mensilita = 12
 media_quota_b = 520
-da_verificare = ["media_quota_b"]
 periodi = [{ dal = 1996, aliquota = 33.0, fonte = "art. 1, c. 10, L. 335/1995 (da verificare per questa cassa)" }]

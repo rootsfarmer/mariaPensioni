@@ -1,16 +1,26 @@
-"""Quote in cumulo FPLD e Gestione Separata (circolare INPS 140/2017, §3)."""
+"""Quote FPLD e Gestione Separata in cumulo e in totalizzazione.
+
+- Cumulo: ogni gestione usa il proprio sistema (circ. INPS 140/2017, § 3).
+- Totalizzazione: quote contributive, anche per gli anni prima del 1996, con le regole
+  dell'opzione (art. 4, c. 2, D.Lgs. 42/2006, D.Lgs. 180/1997). Se i soli contributi FPLD danno
+  una pensione autonoma alla decorrenza, la quota FPLD segue il suo sistema
+  (circ. INPS 69/2006, § 9.1). L'interessato può chiedere il contributivo, se più favorevole
+  (scheda INPS sulla totalizzazione): l'avvertenza riporta entrambe le cifre.
+"""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from math import isfinite
 
 from .avvisi import Avvisi, elenca_anni
 from .contributivo import CalcoloContributivo, calcola_contributivo
+from .date_utils import eta_in_mesi, formatta_euro
 from .diritto import importo_misto
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import AnnoRetributivo, Caso, INIZIO_CONTRIBUTIVO, Ipotesi
 from .normativa import Normativa
+from .opzione import avvertenze_opzione
 
 
 @dataclass(frozen=True)
@@ -24,6 +34,9 @@ class ImportoCumulo:
     avvisi: tuple[str, ...]
     # Conserva i conteggi già eseguiti per il dettaglio annuale del PDF e del JSON.
     dettaglio_contributivo: tuple[CalcoloContributivo, ...] = ()
+
+
+SETTIMANE_15_ANNI = 780
 
 
 def _positivo(x):
@@ -90,14 +103,55 @@ def problemi_importazione(caso: Caso, *, includi_fpld: bool) -> str:
     return " ".join(problemi)
 
 
+def _pensione_autonoma(f: Caso, decorrenza: date, normativa: Normativa) -> bool:
+    """I soli contributi FPLD bastano, alla decorrenza, per la vecchiaia o l'anticipata ordinaria?"""
+    eta = eta_in_mesi(f.data_nascita, decorrenza)
+    for codice in ("vecchiaia", "anticipata"):
+        validi = [p for p in normativa.prestazioni[codice].periodi if p.dal <= decorrenza]
+        if not validi:
+            continue
+        regola = max(validi, key=lambda p: p.dal)
+        eta_ok = not regola.eta or eta >= regola.eta[f.sesso].in_mesi
+        if eta_ok and f.settimane_totali >= regola.contributi[f.sesso].in_settimane:
+            return True
+    return False
+
+
+def _fpld_in_totalizzazione(f: Caso, decorrenza: date, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi) -> Caso:
+    """Sceglie il sistema della quota FPLD e spiega nelle avvertenze il motivo."""
+    if ipotesi.data_elaborazione.year != decorrenza.year:
+        avvisi.aggiungi("Totalizzazione: rivalutazione fino al 31/12 prima della decorrenza (art. 2, c. 2, D.Lgs. "
+                        "180/1997). L'art. 4 del D.Lgs. 42/2006 indica la domanda: confermare con l'INPS.")
+    if f.contributivo_puro:
+        return f
+    contributivo = replace(f, opzione_contributiva=True)
+    if _pensione_autonoma(f, decorrenza, normativa):
+        # Solo per confronto: il programma non sceglie da solo l'importo maggiore.
+        altro = calcola_contributivo(contributivo, decorrenza, normativa, ipotesi, Avvisi()).importo_annuo
+        avvisi.aggiungi(f"Totalizzazione: quota FPLD con il sistema {f.sistema}, perché i soli contributi FPLD "
+                        "danno una pensione autonoma (circ. INPS 69/2006, § 9.1). Se più favorevole si può chiedere "
+                        f"il contributivo: la quota FPLD sarebbe {formatta_euro(altro)} l'anno.")
+        return f
+    avvisi.aggiungi("Totalizzazione: quota FPLD tutta contributiva, anche per gli anni prima del 1996 "
+                    "(art. 4, c. 2, D.Lgs. 42/2006).")
+    if f.settimane_totali >= SETTIMANE_15_ANNI:
+        avvisi.aggiungi("Totalizzazione: con almeno 15 anni nel FPLD verificare le deroghe del D.Lgs. 503/1992. "
+                        "Se danno diritto alla vecchiaia, la quota FPLD segue il suo sistema.")
+    for testo in avvertenze_opzione(f, normativa):
+        avvisi.aggiungi(testo)
+    return contributivo
+
+
 def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, set[int]],
-                    decorrenza: date, normativa: Normativa, ipotesi: Ipotesi) -> ImportoCumulo:
+                    decorrenza: date, normativa: Normativa, ipotesi: Ipotesi,
+                    *, totalizzazione: bool = False) -> ImportoCumulo:
+    istituto = "totalizzazione" if totalizzazione else "cumulo"
     if caso.contributivo_integrale:
         raise ValueError("Verificare l'opzione contributiva o il computo già indicato.")
     if any(p.al >= decorrenza or p.dal < caso.data_nascita for p in caso.periodi):
         raise ValueError("Verificare i periodi rispetto a nascita e decorrenza.")
     if min(mesi["GS"]) // 12 < INIZIO_CONTRIBUTIVO.year:
-        raise ValueError("GS prima del 1996: riscatti non gestiti nel calcolo in cumulo.")
+        raise ValueError("GS prima del 1996: riscatti non gestiti nel calcolo in cumulo e totalizzazione.")
     problemi = problemi_importazione(caso, includi_fpld=True)
     if problemi:
         raise ValueError(problemi)
@@ -107,8 +161,10 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     avvisi = Avvisi()
     avvisi.aggiungi("Stima su periodi mensili. L'integrazione al minimo non è inclusa.")
     if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
-        avvisi.aggiungi("La stima in cumulo usa solo i contributi già presenti. Esclusi i versamenti futuri.")
-    if f.contributivo_puro:
+        avvisi.aggiungi(f"La stima in {istituto} usa solo i contributi già presenti. Esclusi i versamenti futuri.")
+    if totalizzazione:
+        f = _fpld_in_totalizzazione(f, decorrenza, normativa, ipotesi, avvisi)
+    if f.calcolo_contributivo:
         contributiva = calcola_contributivo(f, decorrenza, normativa, ipotesi, avvisi)
         fpld = contributiva.importo_annuo
     else:

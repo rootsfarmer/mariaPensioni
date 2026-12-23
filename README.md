@@ -40,12 +40,24 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   DPR 1092/1973, ancora da confrontare con un atto INPS di un dipendente civile. Militari e polizia non sono compresi.
 - Casse pubbliche CPDEL, CPS, CPI e CPUG (bozza, vedi `esempi/enti_locali.toml`): quote A e B con le tabelle
   L. 965/1965 e L. 16/1986, riduzione della L. 213/2023 per le anticipate, finestre per anno; molti punti da verificare.
+  Con meno di 15 anni al 31/12/1992 la media della quota B usa gli anni dal 1993 ed esclude le retribuzioni
+  rivalutate inferiori all'80% della media, dalle più basse e fino al 25% dei mesi, senza ridurre l'anzianità
+  (artt. 1 e 2 D.Lgs. 373/1993, [circolare INPDAP 1/1994, a.3 ed esempio 5](https://www.normattiva.it/atto/caricaDettaglioAtto?atto.dataPubblicazioneGazzetta=1994-01-25&atto.codiceRedazionale=094A0344)).
+  **Nel sistema misto l'applicazione è dedotta**. La regola vale per tutte le casse pubbliche, compresa la CTPS.
+  Con almeno 15 anni si usano gli ultimi dieci anni (art. 7, c. 2, D.Lgs. 503/1992).
 - Per chi ha contributi prima del 1996 e anche nella Gestione Separata controlla le
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
 - Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
-  totalizzazione per FPLD e Gestione Separata. Per il **solo cumulo**, se ci sono diritto e decorrenza,
+  totalizzazione per FPLD e Gestione Separata. Se ci sono diritto e decorrenza,
   mostra il sistema e la quota annua di ogni gestione, il totale lordo annuo e il mensile su 13 rate.
+  In totalizzazione la quota FPLD è tutta contributiva, anche per gli anni prima del 1996
+  ([art. 4 D.Lgs. 42/2006](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2006-02-02;42~art4),
+  D.Lgs. 180/1997). Se i soli contributi FPLD danno già una pensione autonoma segue invece il suo sistema
+  ([circolare INPS 69/2006, § 9.1](https://www.inps.it/content/dam/inps-site/it/scorporati/circolari-e-messaggi/2006/05/Circolare_7174/Allegati/9500_Circolare-numero-69-del-9-5-2006.pdf)):
+  l'avvertenza riporta anche la cifra contributiva, che si può chiedere se più favorevole.
+  **La rivalutazione si ferma al 31/12 prima della decorrenza** (D.Lgs. 180/1997), mentre il D.Lgs. 42/2006
+  indica la data della domanda: se cadono in anni diversi un'avvertenza chiede di confermare con l'INPS.
   L'integrazione al minimo e i versamenti futuri restano esclusi. Le altre gestioni sono da verificare.
   Con l'estratto XML i periodi si ricavano da soli. In una carriera mista con lavoro privato
   i contributi da dipendente pubblico sono elencati a parte.
@@ -187,7 +199,7 @@ confronto dei montanti progressivi e conserva le segnalazioni precedenti.
 Se mancano dati, completare il TOML e
 togliere gli anni corretti da `anni_incompleti_cumulo`, `anni_disoccupazione_fpld` e `anni_incompleti_gs`.
 Se una quota resta incerta, ci sono altre gestioni o periodi GS prima del 1996, controllare il motivo nel resoconto.
-Non viene presentata una somma parziale. Per la totalizzazione si calcola solo il diritto.
+Non viene presentata una somma parziale, né in cumulo né in totalizzazione.
 
 Nei casi con periodi espliciti FPLD e GS, anche il computo in Gestione Separata
 controlla gli anni, le retribuzioni e le settimane di entrambe le gestioni.

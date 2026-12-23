@@ -182,9 +182,7 @@ def test_misto_e_due_json():
         assert "4.552,72 €" in testo
         for dati in (json.loads(resoconto_json(risultato))["esiti_cumulo"],
                      sintesi(risultato)["esiti_cumulo_totalizzazione"]):
-            assert [v["importo"]["sistema_fpld"] for v in dati if "importo" in v] == ["misto"]
-            assert all("importo" not in v and "motivo_senza_importo" not in v
-                       for v in dati if "totalizzazione" in v.get("codice", v.get("prestazione", "")).lower())
+            assert [v["importo"]["sistema_fpld"] for v in dati if "importo" in v] == ["misto", "contributivo"]
 
 
 def test_coincidenti_e_futuro():
@@ -537,3 +535,77 @@ def test_settimane_dell_estratto_e_mesi(settimane, ok):
     next(r for r in c.retribuzioni if r.anno == 2023 and r.gestione is None).settimane = settimane
     e = vecchiaia(c)
     assert e.diritto and bool(e.importo) == ok
+
+
+def totalizzazione(c, domanda=DOMANDA):
+    return next(e for e in valuta_cumulo(c, Normativa(), domanda) if e.codice == "totalizzazione_vecchiaia")
+
+
+def con_26_anni_fpld():
+    c = caso()
+    c.periodi = [periodo("FPLD", 1990, 2015), periodo("GS", 2016, 2025)]
+    c.primo_contributo = c.periodi[0].dal
+    c.retribuzioni = [AnnoRetributivo(anno=y, imponibile=10000, gestione="FPLD" if y <= 2015 else "GS",
+                                      aliquota=None if y <= 2015 else 25) for y in range(1990, 2026)]
+    return c
+
+
+def test_totalizzazione_tutta_contributiva():
+    # Decorrenza 01/07/2026 a 67 anni e 6 mesi: coefficiente (5,608 + 5,808) / 2 = 5,708%.
+    # 1995 = 10.000 × 27,12% × 1,062054 (tasso 1996) × 2,1718951542 (tassi dal 1997 al 2025).
+    # 2006-2023 = 3.300 × 21,480023001558, come nel cumulo. GS = 2.500 × 2,040445.
+    i = totalizzazione(caso()).importo
+    assert totalizzazione(caso()).decorrenza == date(2026, 7, 1)
+    assert (i.sistema_fpld, i.sistema_gs) == ("contributivo", "contributivo")
+    assert i.quota_fpld_annua == pytest.approx((2712 * 1.062054 * 2.1718951542 + 3300 * 21.480023001558) * .05708)
+    assert i.quota_gs_annua == pytest.approx(2500 * 2.040445 * .05708)
+    assert i.lordo_annuo == pytest.approx(i.quota_fpld_annua + i.quota_gs_annua)
+    avvisi = " ".join(i.avvisi)
+    assert "tutta contributiva" in avvisi and "integrazione al minimo non è inclusa" in avvisi
+    assert "deroghe del D.Lgs. 503/1992" in avvisi  # 19 anni nel FPLD
+    assert "Quota B" not in avvisi
+
+
+def test_totalizzazione_avviso_solo_se_cambia_l_anno():
+    testo = "confermare con l'INPS"
+    assert any(testo in a for a in totalizzazione(caso()).importo.avvisi)
+    assert not any(testo in a for a in totalizzazione(caso(), date(2026, 6, 30)).importo.avvisi)
+
+
+def test_totalizzazione_con_pensione_autonoma_fpld():
+    # 26 anni nel solo FPLD e 67 anni alla decorrenza: la quota resta mista (circ. INPS 69/2006, § 9.1).
+    c = con_26_anni_fpld()
+    originale = deepcopy(c)
+    i = totalizzazione(c).importo
+    assert c == originale
+    assert i.sistema_fpld == "misto"
+    nota = next(a for a in i.avvisi if "pensione autonoma" in a)
+    assert "sistema misto" in nota and "si può chiedere il contributivo" in nota
+    # La cifra contributiva dell'avvertenza è quella che si avrebbe senza il diritto autonomo.
+    from mariapensioni import importi_cumulo
+    from mariapensioni.date_utils import formatta_euro
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(importi_cumulo, "_pensione_autonoma", lambda *_: False)
+        altra = totalizzazione(c).importo
+    assert altra.sistema_fpld == "contributivo" and formatta_euro(altra.quota_fpld_annua) in nota
+
+
+@pytest.mark.parametrize("anni,nascita,decorrenza,atteso", [
+    (20, date(1959, 1, 1), date(2026, 1, 1), True),    # 67 anni esatti e 20 anni di contributi
+    (20, date(1959, 1, 2), date(2026, 1, 1), False),   # manca un giorno all'età
+    (19, date(1950, 1, 1), date(2026, 1, 1), False),   # mancano i contributi
+    (42, date(1965, 1, 1), date(2026, 1, 1), True),    # anticipata per una donna, senza età
+])
+def test_pensione_autonoma_nel_solo_fpld(anni, nascita, decorrenza, atteso):
+    from mariapensioni.importi_cumulo import _pensione_autonoma
+
+    c = caso()
+    c.data_nascita, c.settimane_totali = nascita, anni * 52
+    assert _pensione_autonoma(c, decorrenza, Normativa()) is atteso
+
+
+def test_totalizzazione_senza_importi_parziali():
+    c = caso()
+    c.retribuzioni[-1].aliquota = None
+    e = totalizzazione(c)
+    assert e.diritto and e.importo is None and e.motivo_senza_importo

@@ -1,4 +1,4 @@
-"""Diritto in cumulo e totalizzazione. Importi solo per il cumulo FPLD e GS.
+"""Diritto e importi in cumulo e totalizzazione, per FPLD e GS.
 
 Il calcolo usa periodi mensili espliciti e copre solo FPLD e Gestione Separata.
 Le regole sono lette da ``dati/cumulo.toml``; i casi fuori perimetro si fermano
@@ -240,7 +240,7 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
     esiti = _diritto(caso, normativa, domanda)
     ipotesi = ipotesi or Ipotesi(data_elaborazione=domanda)
     for indice, esito in enumerate(esiti):
-        if not (esito.codice.startswith("cumulo_") and esito.diritto and esito.decorrenza):
+        if not (esito.codice.startswith(("cumulo_", "totalizzazione_")) and esito.diritto and esito.decorrenza):
             continue
         try:
             periodi = {g: [p for p in caso.periodi if _normalizza_gestione(p.gestione) == g]
@@ -257,7 +257,8 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
             if any(r.gestione not in GESTIONI_SUPPORTATE for r in righe):
                 raise ValueError("Retribuzioni di una gestione diversa da FPLD e GS.")
             importo = calcola_importo(caso, righe, {g: m[0] for g, m in mesi.items()},
-                                      esito.decorrenza, normativa, ipotesi)
+                                      esito.decorrenza, normativa, ipotesi,
+                                      totalizzazione=esito.codice.startswith("totalizzazione_"))
         except ValueError as errore:
             esiti[indice] = replace(esito, motivo_senza_importo=str(errore))
         else:

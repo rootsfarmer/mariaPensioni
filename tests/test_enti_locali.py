@@ -195,3 +195,38 @@ def test_opzione_computo_e_tetto_da_verificare():
     assert any(v.titolo == "Computo nella Gestione Separata" and "da verificare" in v.testo for v in r.verifiche)
     assert r.esiti_computo == []
     assert any("opzione contributiva non calcolato" in n and "da verificare" in n for n in e.note)
+
+
+def test_esempio_5_circolare_inpdap_1_1994():
+    # Esempio ufficiale in lire: (retribuzione rivalutata, mesi). Su 72 mesi se ne escludono al massimo 18.
+    from mariapensioni.retributivo import _esclusioni_b
+
+    esempio = [(48200000, 12), (46807698, 12), (46731264, 1), (46037030, 5), (46725000, 5), (45390000, 1),
+               (46507980, 11), (46869101, 1), (29136975, 3), (28128388, 9), (27838033, 4), (27269910, 8)]
+    righe = {i: (valore * mesi * 52 / 12, mesi * 52 / 12) for i, (valore, mesi) in enumerate(esempio)}
+    escluso, settimane = _esclusioni_b(righe, pubblica=True)
+    assert settimane * 12 / 52 == pytest.approx(18)
+    media = (sum(v for v, _ in righe.values()) - escluso) / (sum(s for _, s in righe.values()) - settimane)
+    assert media == pytest.approx(44931051, abs=1)
+
+
+def test_valore_uguale_alla_soglia_non_escluso():
+    # Media (4 × 100 + 75) / 5 = 95, soglia 76: 75 si esclude. Con 4 × 105 + 80 la soglia è 80: 80 resta.
+    from mariapensioni.retributivo import _esclusioni_b
+
+    assert _esclusioni_b({a: (v * 52, 52) for a, v in enumerate([100, 100, 100, 100, 75])}, True)[1] == 52
+    assert _esclusioni_b({a: (v * 52, 52) for a, v in enumerate([105, 105, 105, 105, 80])}, True) == (0, 0)
+
+
+@pytest.mark.parametrize("al_1992,media,avviso", [(468, 32675, True), (780, 27282.5, False)])
+def test_retribuzioni_basse_solo_con_meno_di_15_anni(al_1992, media, avviso):
+    # Rivalutate: 11.105 (2022), 31.296 (2023), 30.729 (2024), 36.000 (2025). Media 27.282,50, soglia 21.826.
+    # Con meno di 15 anni al 1992 esce il 2022: 12 mesi su 48, cioè il 25%. Restano 98.025 / 3 = 32.675.
+    caso = ente_locale(settimane_al_1992=al_1992, settimane_al_1994=al_1992 + 104, settimane_al_1995=al_1992 + 130,
+                       retribuzioni=[AnnoRetributivo(anno=a, imponibile=v) for a, v in
+                                     [(2022, 10000), (2023, 30000), (2024, 30000), (2025, 36000)]])
+    avvisi = Avvisi()
+    quota = calcola_quote(caso, date(2026, 6, 1), Normativa(), ELABORAZIONE, avvisi)[1]
+    assert quota.retribuzione_media == pytest.approx(media)
+    note = [a for a in avvisi if "12 mesi esclusi" in a and "dedotta" in a]
+    assert bool(note) is avviso

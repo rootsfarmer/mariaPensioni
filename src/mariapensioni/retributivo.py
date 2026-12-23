@@ -9,7 +9,8 @@ La pensione retributiva di ogni quota è, in breve:
 - Quota B: anni dal 1993 al 1995 (misto) o fino al 2011 (chi aveva 18 anni al 1995);
   con almeno 15 anni al 1992 si usano le ultime 520 settimane (780 per ART e COM).
   Con meno di 15 anni, FPLD, ART e COM usano il periodo della quota A più le settimane
-  dal 1993, con l'esclusione dei valori bassi dalla sola media.
+  dal 1993, con l'esclusione dei valori bassi dalla sola media. Le casse pubbliche usano
+  solo gli anni dal 1993, con la stessa esclusione.
 - Gli anni delle quote A e B insieme non superano 40 (2.080 settimane).
 
 Esempio: media rivalutata 30.000 €, 10 anni in quota A -> 30.000 x 10 x 2% = 6.000 € l'anno.
@@ -50,21 +51,27 @@ class Quota:
         return self.settimane / 52
 
 
-def _esclusioni_b(anni: dict[int, tuple[float, float]]) -> tuple[float, float]:
+def _esclusioni_b(anni: dict[int, tuple[float, float]], pubblica: bool = False) -> tuple[float, float]:
     """Importo rivalutato e settimane da sottrarre, a finestra già selezionata.
 
-    D.Lgs. 373/1993, art. 2 e circ. INPS 86 del 14/03/1994, § 2.2, lett. d-i.
-    La soglia è unica e si calcola solo sugli anni dal 1993, prima delle esclusioni.
+    D.Lgs. 373/1993, artt. 1 e 2. La soglia è unica e si calcola solo sugli anni dal 1993,
+    prima delle esclusioni.
+    - Gestioni private: circ. INPS 86 del 14/03/1994, § 2.2, lett. d-i. Massimo 25% in settimane,
+      arrotondato per eccesso, valori pari o inferiori alla soglia.
+    - Casse pubbliche: circ. INPDAP 1 del 14/01/1994, a.3 ed esempio 5. Massimo 25% in mesi interi,
+      solo valori inferiori alla soglia.
     """
     settimane = fsum(s for _, s in anni.values())
     if not settimane:
         return 0.0, 0.0
     soglia = 0.8 * fsum(totale for totale, _ in anni.values()) / settimane
-    limite = ceil(settimane / 4)
+    # Il piccolo margine evita di perdere un mese per i decimali: 72 mesi -> 18.
+    limite = int(settimane * 12 / 52 / 4 + 1e-9) * 52 / 12 if pubblica else ceil(settimane / 4)
     escluso = tolte = 0.0
     for media, durata in sorted((totale / s, s) for totale, s in anni.values()):
-        # L'uguaglianza è inclusa anche con lo scarto di rappresentazione dei decimali.
-        if media > soglia and not isclose(media, soglia, rel_tol=1e-14):
+        # L'uguaglianza si riconosce anche con lo scarto di rappresentazione dei decimali.
+        pari = isclose(media, soglia, rel_tol=1e-14)
+        if (pari and pubblica) or (media > soglia and not pari) or limite <= 0:
             break
         parte = min(durata, limite - tolte)
         escluso += media * parte
@@ -84,6 +91,7 @@ def retribuzione_media(
     avvisi: Avvisi,
     *,
     escludi_basse: bool = False,
+    pubblica: bool = False,
 ) -> tuple[float, float]:
     """Retribuzione media annua rivalutata e settimane usate.
 
@@ -117,15 +125,20 @@ def retribuzione_media(
         if settimane_volute is not None and settimane >= settimane_volute:
             break
     if dal_1993:
-        escluso, tolte = _esclusioni_b(dal_1993)
+        escluso, tolte = _esclusioni_b(dal_1993, pubblica)
         if tolte:
             somma -= escluso
             settimane -= tolte
-            numero = f"{tolte:g}".replace(".", ",")
-            escluse = "settimana esclusa" if tolte == 1 else "settimane escluse"
+            quante = tolte * 12 / 52 if pubblica else tolte
+            numero = f"{round(quante, 1):g}".replace(".", ",")
+            unita = ("mese escluso", "mesi esclusi") if pubblica else ("settimana esclusa", "settimane escluse")
+            escluse = unita[0] if numero == "1" else unita[1]
+            # Meno di 15 anni al 1992 vuol dire sempre sistema misto, nato dopo le norme del 1993 e 1994.
+            fonte = ("artt. 1 e 2 D.Lgs. 373/1993, circ. INPDAP 1/1994; nel sistema misto applicazione dedotta: "
+                     "confermare con l'INPS") if pubblica else "circ. INPS 86/1994, punto 2.2"
             avvisi.aggiungi(
                 f"Quota B (decorrenza {anno_decorrenza}) — {numero} {escluse} dalla sola media "
-                "per valori bassi. Anzianità invariata (circ. INPS 86/1994, punto 2.2)."
+                f"per valori bassi. Anzianità invariata ({fonte})."
             )
     if settimane <= 0:
         return 0.0, 0.0
@@ -249,7 +262,9 @@ def calcola_quote(
                 anni, volute_b, "B", anno_d, normativa, ipotesi, avvisi, escludi_basse=True
             )
         else:
-            media_b, usate_b = retribuzione_media(dal_1993, None, "B", anno_d, normativa, ipotesi, avvisi)
+            media_b, usate_b = retribuzione_media(
+                dal_1993, None, "B", anno_d, normativa, ipotesi, avvisi, escludi_basse=True, pubblica=True
+            )
     else:
         settimane_media_b = normativa.settimane_media(caso.gestione, "B", avvisi)
         media_b, usate_b = retribuzione_media(anni, settimane_media_b, "B", anno_d, normativa, ipotesi, avvisi)
