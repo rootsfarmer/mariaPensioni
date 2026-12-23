@@ -6,7 +6,7 @@ import pytest
 from test_import_estratto import _riga
 
 from mariapensioni.import_estratto import RigaEstratto, caso_da_estratto, dati_in_toml
-from mariapensioni.input_caso import leggi_caso
+from mariapensioni.input_caso import caso_da_dizionario, leggi_caso
 from mariapensioni.modelli import Ipotesi
 from mariapensioni.periodi_estratto import periodi_da_righe
 from mariapensioni.simulazione import simula
@@ -139,3 +139,44 @@ def test_riga_senza_data_segnalata_e_non_contata(estratto):
     dati, note = caso_da_estratto(estratto(fpld(2000) + senza_data))
     assert dati["assistito"]["settimane_totali"] == 52
     assert any("senza data, NON contate: 13 settimane" in n for n in note)
+
+
+def riga_fpld(dal, al, settimane, euro, tipo="Lavoro dipendente"):
+    return _riga(dal, al, "FPLD ", tipo, "Settimane", settimane, settimane, euro)
+
+
+def anni_di_lavoro(euro_nel_mezzo, settimane=24):
+    return (riga_fpld("2015-01-01", "2015-12-31", 52, 15600)
+            + riga_fpld("2016-01-01", "2016-12-31", settimane, euro_nel_mezzo)
+            + riga_fpld("2017-01-01", "2017-12-31", 52, 16120))
+
+
+@pytest.mark.parametrize("euro,settimane,segnalato", [
+    (15600, 24, True),    # paga settimanale 650 contro circa 300
+    (7200, 24, False),    # paga proporzionata alle settimane
+    (26000, 40, False),   # quasi un anno intero: non si segnala
+])
+def test_anno_con_poche_settimane_e_paga_intera(estratto, euro, settimane, segnalato):
+    _, note = caso_da_estratto(estratto(anni_di_lavoro(euro, settimane)))
+    assert any("Poche settimane" in n and "2016" in n for n in note) is segnalato
+
+
+def test_servizio_militare_gia_accreditato(estratto):
+    leva = riga_fpld("1980-01-01", "1980-12-31", 52, 0, "Servizio militare")
+    con, _ = caso_da_estratto(estratto(leva + anni_di_lavoro(7200)))
+    senza, _ = caso_da_estratto(estratto(anni_di_lavoro(7200)))
+    assert con["assistito"]["servizio_militare"] is True
+    assert "servizio_militare" not in senza["assistito"]
+    for dati, atteso in ((con, False), (senza, True)):
+        dati["assistito"]["sesso"] = "M"
+        r = simula(caso_da_dizionario(dati), Ipotesi(data_elaborazione=D(2026, 4, 10)))
+        assert any(v.titolo == "Servizio militare" for v in r.verifiche) is atteso
+
+
+@pytest.mark.parametrize("al,avviso", [("2026-02-28", True), ("2026-03-31", False), ("2024-12-31", False)])
+def test_mesi_scoperti_prima_dell_estratto(estratto, al, avviso):
+    # Estratto del 10/04/2026: due mesi scarsi scoperti si segnalano, dieci giorni o più di un anno no.
+    _, note = caso_da_estratto(estratto(riga_fpld(f"{al[:4]}-01-01", al, 8, 4000)))
+    trovate = [n for n in note if "Ultimo contributo registrato" in n]
+    assert bool(trovate) is avviso
+    assert all("data_riferimento = 2026-02-28" in n for n in trovate)

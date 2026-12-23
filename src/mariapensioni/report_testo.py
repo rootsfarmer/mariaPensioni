@@ -154,7 +154,7 @@ def _quadro_opzioni(r: Risultato) -> list[str]:
             righe.append(f"    {avviso}")
     if r.anni_fpld_da_verificare:
         righe.append("  " + r.avviso_stima_ordinaria())
-    righe.append("  " + avvertenza_opzioni(voci))
+    righe.append("  " + avvertenza_opzioni(voci, r))
     sospese = list(senza_decorrenza(r))
     if sospese:
         righe.append("  Senza decorrenza")

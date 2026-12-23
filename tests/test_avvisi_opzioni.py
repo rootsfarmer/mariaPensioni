@@ -144,3 +144,14 @@ def test_computo_richiesto_distinto_dal_confronto(tmp_path):
     assert "Pensione di vecchiaia (FPLD)" not in " ".join(pagine)
     confronto_base = confronto(risultato("misto_con_computo"))
     assert any(v["gruppo"] == "Computo GS, confronto" for v in confronto_base["opzioni"])
+
+
+def test_altre_gestioni_escluse_segnalate_in_prima_pagina(tmp_path):
+    altre = ["artigiani: 312 settimane (1998-2003)", "Appunto riservato: 20 settimane (2005-2006)"]
+    r = risultato("sistema_misto", altre_gestioni=altre)
+    testo = "non comprende le quote di artigiani: 312 settimane (1998-2003)"
+    for quadro in (quadro_testo(r), pagine_pdf(r, tmp_path)[0], confronto(r)["avvertenza"]):
+        assert testo in quadro and "Appunto riservato" not in quadro
+    # Nessun avviso se non ci sono altre gestioni o se la quota è già nel cumulo.
+    for senza in (risultato("sistema_misto"), risultato("cumulo")):
+        assert "non comprende le quote" not in quadro_testo(senza)

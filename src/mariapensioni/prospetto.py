@@ -190,7 +190,7 @@ class Prospetto:
                 self.paragrafo(f"{a.nome} ({a.gruppo}) — {a.motivo}")
             if a.avvisi:
                 self.paragrafo(f"{a.nome} — " + " ".join(a.avvisi))
-        self.paragrafo(avvertenza_opzioni(self.voci))
+        self.paragrafo(avvertenza_opzioni(self.voci, r))
         # Riportare anche gli esiti senza data, separati dalle decorrenze effettive.
         sospese = list(senza_decorrenza(r))
         if sospese:

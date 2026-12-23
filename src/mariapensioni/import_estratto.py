@@ -502,6 +502,23 @@ def _arrotonda(valore: float) -> float:
     return round(valore, 1)
 
 
+def _settimane_forse_mancanti(misura: list[RigaEstratto]) -> list[int]:
+    """Anni con poche settimane ma una retribuzione da anno intero: forse mancano settimane.
+
+    Esempio: 15.600 € in 52 settimane, poi 15.600 € in 24, poi 16.120 € in 52: si segnala l'anno di mezzo.
+    Si segnala, non si corregge: possono essere arretrati o premi. La retribuzione settimanale deve essere
+    almeno il doppio di quella dell'anno prima e dell'anno dopo.
+    """
+    euro, settimane = defaultdict(float), defaultdict(float)
+    for r in misura:
+        if r.tipo_figurativa is None and r.retribuzione and r.settimane_calcolo:
+            euro[r.dal.year] += r.retribuzione
+            settimane[r.dal.year] += r.settimane_calcolo
+    media = {anno: euro[anno] / settimane[anno] for anno in euro}
+    return [anno for anno in sorted(media) if settimane[anno] <= 39 and anno - 1 in media and anno + 1 in media
+            and media[anno] >= 2 * max(media[anno - 1], media[anno + 1])]
+
+
 def _misura_fpld(righe: list[RigaEstratto], note: list[str]) -> list[RigaEstratto]:
     """Stima solo per la misura. Il diritto e i periodi conservano le righe originali."""
     salari = defaultdict(float)
@@ -654,6 +671,8 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         # Dall'estratto non si sa se lavora ancora: si ipotizza che non versi più contributi.
         "settimane_annue_future": 0.0,
     }
+    if any("milit" in r.descrizione.lower() and r.settimane_diritto > 0 for r in righe):
+        assistito["servizio_militare"] = True  # già accreditato: non serve chiederlo
     for campo in ("sesso", "data_nascita", "data_riferimento"):
         if assistito[campo] is None:
             note.append(f"Campo {campo} mancante o non riconosciuto. Completarlo nel TOML prima del calcolo.")
@@ -728,6 +747,21 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
             "mai più del dovuto): la data di maturazione può spostarsi di qualche mese. I mesi della Gestione "
             "Separata si contano dall'inizio dell'anno. Controllarli se il diritto è vicino."
         )
+
+    if not pubblica:
+        sospetti = _settimane_forse_mancanti(misura)
+        if sospetti:
+            note.append(
+                f"Poche settimane ma retribuzione da anno intero: {', '.join(map(str, sospetti))}. Controllare con buste "
+                "paga o CU se mancano settimane e, nel caso, chiedere la correzione all'INPS."
+            )
+        ultimo = max(r.al for r in principali)
+        if emissione and 31 <= (emissione - ultimo).days <= 366:
+            note.append(
+                f"Ultimo contributo registrato il {ultimo.strftime('%d/%m/%Y')}, prima della data dell'estratto: i mesi in "
+                "mezzo non sono stimati. Se il lavoro è continuato, con i campi del futuro indicare anche "
+                f"data_riferimento = {ultimo.isoformat()}."
+            )
 
     if _anni_agricoli(radice):
         note.append(

@@ -96,7 +96,21 @@ def righe_opzioni(voci):
             yield voce, "Con integrazione se spettante per reddito", voce.integrato
 
 
-def avvertenza_opzioni(voci):
+def gestioni_escluse(r: Risultato) -> str:
+    """La stima ordinaria riguarda una sola gestione: lo si dice in prima pagina, vicino agli importi."""
+    altre = r.caso.altre_gestioni
+    stimate = any(e.importo_mensile is not None for e in r.esiti)
+    if not altre or not stimate or r.caso.computo_gs or any(e.importo for e in r.esiti_cumulo):
+        return ""
+    return (f" La stima {r.caso.gestione} non comprende le quote di {', '.join(altre)}. "
+            "Con il cumulo l'importo può essere più alto: verificare prima della domanda.")
+
+
+def avvertenza_opzioni(voci, r: Risultato):
+    return _avvertenza_importi(voci) + gestioni_escluse(r)
+
+
+def _avvertenza_importi(voci):
     if not voci:
         return "Da verificare. Nessuna decorrenza disponibile."
     if all(v.mensile is None and v.opzione is None and v.integrato is None for v in voci):
@@ -159,7 +173,7 @@ def confronto(r: Risultato) -> dict:
             "inflazione_futura": r.ipotesi.inflazione_futura,
         },
         "avvisi": r.avvisi,
-        "avvertenza": avvertenza_opzioni(voci) + " " + r.avvertenza,
+        "avvertenza": avvertenza_opzioni(voci, r) + " " + r.avvertenza,
         "aggiornamenti_tabelle": {n: d.isoformat() for n, d in r.aggiornamenti_tabelle.items()},
     }
     if r.anni_fpld_da_verificare:
