@@ -13,6 +13,7 @@ from dataclasses import asdict
 from . import __version__
 from .date_utils import servizio_equivalente
 from .import_estratto import CASSE_PUBBLICHE
+from .opzioni import motivo_senza_importo
 from .simulazione import Risultato
 
 
@@ -32,6 +33,8 @@ def _esiti(r: Risultato, esiti_risultato) -> list[dict]:
             voce["decorrenza"] = _data(e.decorrenza)
         if e.importo_mensile is not None:
             voce["lordo_mensile_13"] = round(e.importo_mensile, 2)
+        elif motivo := motivo_senza_importo(r, e):
+            voce["motivo_senza_importo"] = motivo
         if e.importo_opzione is not None:
             voce["con_opzione_contributiva"] = round(e.importo_opzione, 2)
         if e.note:

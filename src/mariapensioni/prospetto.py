@@ -9,7 +9,9 @@ from pathlib import Path
 from . import __version__
 from .date_utils import formatta_settimane, servizio_equivalente
 from .import_estratto import CASSE_PUBBLICHE
-from .opzioni import SOLO_DIRITTO, alternative, righe_opzioni, senza_decorrenza
+from .opzioni import (
+    SOLO_DIRITTO, alternative, avvertenza_opzioni, gruppo_principale, righe_opzioni, senza_decorrenza,
+)
 from .simulazione import Risultato
 
 BLU, TESTO, GRIGIO = "#1F3A5F", "#222222", "#5A5A5A"
@@ -186,20 +188,21 @@ class Prospetto:
         for a in self.voci:
             if a.mensile is None and a.motivo != SOLO_DIRITTO:
                 self.paragrafo(f"{a.nome} ({a.gruppo}) — {a.motivo}")
-        if self.voci:
-            self.paragrafo("Gli importi delle diverse opzioni non si sommano.")
-        else:
-            self.paragrafo("Da verificare. I dati disponibili non consentono di indicare una decorrenza.")
+            if a.avvisi:
+                self.paragrafo(f"{a.nome} — " + " ".join(a.avvisi))
+        self.paragrafo(avvertenza_opzioni(self.voci))
         # Riportare anche gli esiti senza data, separati dalle decorrenze effettive.
         sospese = list(senza_decorrenza(r))
         if sospese:
             self.y += 12
             self.sezione_breve("Opzioni senza decorrenza", 55)
-            for nome, stato in sospese:
-                self.spazio(23)
+            for nome, stato, motivo in sospese:
+                self.spazio(62 if motivo else 23)
                 t(40, self.y, nome, 10, TESTO, limite=307)
                 t(555, self.y, stato[:1].upper() + stato[1:], 10, GRIGIO, NORMALE, True, 198)
                 self.y += 21
+                if motivo:
+                    self.paragrafo(motivo)
         self.y += 19
         controlli = [v.titolo for v in r.verifiche if v.domanda]
         if r.esiti_computo or r.caso.computo_gs:
@@ -274,13 +277,10 @@ class Prospetto:
                 continue
             mesi = f" Mesi utili: {e.mesi_utili} su {e.mesi_richiesti}." if e.mesi_richiesti else ""
             self.paragrafo(f"{e.nome} — {e.stato.replace('_', ' ')}.{mesi}")
-            if e.importo:
-                for avviso in e.importo.avvisi:
-                    self.paragrafo(avviso)
-            elif e.diritto is None:
+            if e.diritto is None:
                 for nota in e.note:
                     self.paragrafo(nota)
-        for esiti, gruppo in ((r.esiti, r.caso.gestione), (r.esiti_computo, "Computo GS")):
+        for esiti, gruppo in ((r.esiti, gruppo_principale(r)), (r.esiti_computo, "Computo GS")):
             for e in esiti:
                 if not e.applicabile or (r.esiti_cumulo and not e.decorrenza and e.esito == "non maturabile"):
                     continue

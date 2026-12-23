@@ -25,10 +25,36 @@ class Alternativa:
     opzione: float | None = None
     integrato: float | None = None
     da_verificare: bool = False
+    avvisi: tuple[str, ...] = ()
 
     def lordo_annuo(self, mensile: float) -> float:
         # Per il cumulo il totale è già disponibile prima della divisione per 13.
         return self.annuo if self.annuo is not None else mensile * 13
+
+
+def motivo_senza_importo(r: Risultato, e) -> str:
+    """Usa solo le cause già segnalate dal calcolo per questa prestazione."""
+    if e.importo_mensile is not None:
+        return ""
+    # La prima nota può descrivere la finestra, anziché spiegare il dato mancante.
+    cause = [n.removeprefix("Importo non calcolato. ") for n in e.note
+             if n.startswith(("Importo non calcolato.", "Soglia di importo non verificabile."))]
+    if cause:
+        return " ".join(cause)
+    if not e.decorrenza:
+        return ""
+    # Le cause delle quote A e B sono negli avvisi generali. Non attribuire
+    # a una prestazione la causa di un'altra se ce n'è più di una.
+    if e.calcolo is not None and e.quote_retributive is None:
+        cause = [a for a in r.avvisi if a.startswith("Quote retributive non calcolate")]
+        if len(cause) == 1:
+            return cause[0]
+        return "Quote retributive non calcolate. Controllare i dati negli avvisi."
+    return "Controllare i requisiti e gli avvisi."
+
+
+def gruppo_principale(r: Risultato) -> str:
+    return "Computo GS" if r.caso.computo_gs else r.caso.gestione
 
 
 def alternative(r):
@@ -43,18 +69,18 @@ def alternative(r):
             i.lordo_mensile_13 if i else None, motivo,
             i.dettaglio_contributivo if i else (),
             (("FPLD", i.quota_fpld_annua), ("GS", i.quota_gs_annua)) if i else (),
-            i.lordo_annuo if i else None))
-    for esiti, computo in ((r.esiti, r.caso.computo_gs), (r.esiti_computo, True)):
+            i.lordo_annuo if i else None, avvisi=i.avvisi if i else ()))
+    for esiti, gruppo, computo in ((r.esiti, gruppo_principale(r), r.caso.computo_gs),
+                                   (r.esiti_computo, "Computo GS, confronto", True)):
         for e in esiti:
             if not e.applicabile or not e.decorrenza or e.esito not in ("maturabile", "già maturato"):
                 continue
-            gruppo = "Computo GS, confronto" if computo else r.caso.gestione
             quote = [(f"Quota {q.nome}", q.importo_annuo) for q in e.quote_retributive or () if q.settimane]
             if e.calcolo:
                 quote.append(("Contributiva", e.calcolo.importo_annuo))
             voci.append(Alternativa(
                 e.nome, gruppo, e.decorrenza, e.data_maturazione, e.importo_mensile,
-                "Controllare i requisiti e gli avvisi.", (e.calcolo,) if e.calcolo else (), tuple(quote),
+                motivo_senza_importo(r, e), (e.calcolo,) if e.calcolo else (), tuple(quote),
                 opzione=e.importo_opzione, integrato=e.importo_integrato,
                 da_verificare=bool(r.anni_fpld_da_verificare and not computo)))
     return sorted(voci, key=lambda a: a.decorrenza)
@@ -70,22 +96,30 @@ def righe_opzioni(voci):
             yield voce, "Con integrazione se spettante per reddito", voce.integrato
 
 
+def avvertenza_opzioni(voci):
+    if not voci:
+        return "Da verificare. Nessuna decorrenza disponibile."
+    if all(v.mensile is None and v.opzione is None and v.integrato is None for v in voci):
+        return "Nessun importo stimabile con i dati disponibili."
+    return "Gli importi delle diverse opzioni non si sommano."
+
+
 def senza_decorrenza(r: Risultato):
-    gruppo = "Computo GS" if r.caso.computo_gs else r.caso.gestione
-    for esiti, nome in ((r.esiti, gruppo), (r.esiti_computo, "Computo GS")):
+    for esiti, nome in ((r.esiti, gruppo_principale(r)), (r.esiti_computo, "Computo GS")):
         for e in esiti:
             if e.applicabile and not e.decorrenza and e.esito != "non applicabile":
-                yield e.nome + " • " + nome, e.esito
+                yield e.nome + " • " + nome, e.esito, motivo_senza_importo(r, e)
     for e in r.esiti_cumulo:
         if not e.decorrenza:
             stato = "Preventivo da richiedere" if e.codice == "ricongiunzione" else e.stato.replace("_", " ")
-            yield e.nome, stato
+            yield e.nome, stato, e.motivo_senza_importo
 
 
 def confronto(r: Risultato) -> dict:
     """Riporta separatamente una data senza importo e un esito senza data."""
     righe = []
-    for voce, gruppo, mensile in righe_opzioni(alternative(r)):
+    voci = alternative(r)
+    for voce, gruppo, mensile in righe_opzioni(voci):
         data = voce.maturazione
         riga = {
             "prestazione": voce.nome,
@@ -104,20 +138,28 @@ def confronto(r: Risultato) -> dict:
             riga["lordo_annuo"] = round(voce.lordo_annuo(mensile), 2)
             if voce.da_verificare:
                 riga["da_verificare"] = True
+            if voce.avvisi:
+                riga["avvisi"] = list(voce.avvisi)
         righe.append(riga)
 
+    sospese = []
+    for nome, stato, motivo in senza_decorrenza(r):
+        voce = {"prestazione": nome, "esito": stato}
+        if motivo:
+            voce["motivo_senza_importo"] = motivo
+        sospese.append(voce)
     dati = {
         "programma": f"mariaPensioni {__version__}",
         "anonimo": r.anonimo,
         "data_elaborazione": r.ipotesi.data_elaborazione.isoformat(),
         "opzioni": righe,
-        "senza_decorrenza": [{"prestazione": n, "esito": s} for n, s in senza_decorrenza(r)],
+        "senza_decorrenza": sospese,
         "ipotesi": {
             "tasso_capitalizzazione_futuro": r.ipotesi.tasso_capitalizzazione_futuro,
             "inflazione_futura": r.ipotesi.inflazione_futura,
         },
         "avvisi": r.avvisi,
-        "avvertenza": "Gli importi delle diverse opzioni non si sommano. " + r.avvertenza,
+        "avvertenza": avvertenza_opzioni(voci) + " " + r.avvertenza,
         "aggiornamenti_tabelle": {n: d.isoformat() for n, d in r.aggiornamenti_tabelle.items()},
     }
     if r.anni_fpld_da_verificare:

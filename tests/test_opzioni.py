@@ -49,7 +49,13 @@ def test_confronto_sugli_esempi(file, capsys):
         prima, seconda = righe[:2]
         assert prima["lordo_annuo"] == 8894.99
         assert prima["lordo_mensile_13"] == 684.23
-        assert "Totalizzazione" in seconda["prestazione"] and seconda["lordo_mensile_13"] is None
+        esito = next(e for e in simula(c, IPOTESI).esiti_cumulo if e.nome == seconda["prestazione"])
+        assert esito.codice.startswith("totalizzazione")
+        if esito.importo is None:
+            assert seconda["lordo_mensile_13"] is None and seconda["motivo_senza_importo"]
+        else:
+            assert seconda["lordo_mensile_13"] == round(esito.importo.lordo_mensile_13, 2)
+            assert seconda["lordo_annuo"] == round(esito.importo.lordo_annuo, 2)
         assert any("Preventivo" in s["esito"] for s in dati["senza_decorrenza"])
     if file.stem == "misto_con_computo":
         assert any("Computo GS" in r["gruppo"] for r in righe)

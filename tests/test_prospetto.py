@@ -46,7 +46,14 @@ def test_pdf_cli(caso, tmp_path, capsys):
         assert "8.894,99" in pagine[0] and "Opzioni senza decorrenza" in pagine[0]
         assert pagine[0].index("Lordo mensile") < pagine[0].index("684,23") < pagine[0].index("547,95")
         assert "96.059,13" in testo and "61.151,80" in testo
-        assert "solo il diritto" in pagine[0]
+        tot = next(e for e in dati["esiti_cumulo"] if e["codice"] == "totalizzazione_vecchiaia")
+        if "importo" in tot:
+            from mariapensioni.date_utils import formatta_euro
+            assert formatta_euro(tot["importo"]["lordo_mensile_13"]).split()[0] in pagine[0]
+        elif "motivo_senza_importo" in tot:
+            assert tot["motivo_senza_importo"] in " ".join(testo.split())
+        else:
+            assert "solo il diritto" in pagine[0]
         assert len(dati["esiti_cumulo"][0]["importo"]["dettaglio_contributivo"]) == 2
     if caso.stem == "misto_con_computo":
         assert "irrevocabile" in testo and "Computo GS" in testo
@@ -109,9 +116,12 @@ def test_date_tabelle_coerenti_fra_pdf_e_json(nome, tmp_path):
 
 
 def test_solo_diritto_senza_quote_inventate(tmp_path):
+    from dataclasses import replace
+
     r = simula(leggi_caso(ESEMPI / "cumulo.toml"), Ipotesi(data_elaborazione=date.fromisoformat(DATA)))
     r.esiti = []
-    r.esiti_cumulo = [e for e in r.esiti_cumulo if e.codice.startswith("totalizzazione")]
+    r.esiti_cumulo = [replace(e, importo=None, motivo_senza_importo=None)
+                      for e in r.esiti_cumulo if e.codice.startswith("totalizzazione")]
     testo = " ".join(leggi(salva_pdf(r, tmp_path / "solo_diritto.pdf")))
     assert "solo il diritto" in testo
     assert "Contributi anno per anno" not in testo

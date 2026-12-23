@@ -14,7 +14,7 @@ from .date_utils import (
 )
 from .grafici import grafici_situazione
 from .import_estratto import CASSE_PUBBLICHE, NOMI_FONDI
-from .opzioni import alternative, righe_opzioni, senza_decorrenza
+from .opzioni import alternative, avvertenza_opzioni, righe_opzioni, senza_decorrenza
 from .simulazione import Risultato
 
 LARGHEZZA_RIGA = 110  # le righe più lunghe vanno a capo, così si leggono in ogni finestra
@@ -115,7 +115,8 @@ def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
             sistema = "retributivo fino al 2011, poi contributivo" if i.sistema_fpld == "retributivo" else i.sistema_fpld
             a(f"    Quota FPLD ({sistema}) — {formatta_euro(i.quota_fpld_annua)} lordi annui")
             a(f"    Quota GS ({i.sistema_gs}) — {formatta_euro(i.quota_gs_annua)} lordi annui")
-            a(f"    Totale lordo in cumulo — {formatta_euro(i.lordo_annuo)} annui, "
+            istituto = "totalizzazione" if e.codice.startswith("totalizzazione") else "cumulo"
+            a(f"    Totale lordo in {istituto} — {formatta_euro(i.lordo_annuo)} annui, "
               f"{formatta_euro(i.lordo_mensile_13)} mensili su 13 mensilità")
             for avviso in i.avvisi:
                 a(f"    - {avviso}")
@@ -149,17 +150,18 @@ def _quadro_opzioni(r: Risultato) -> list[str]:
                                    subsequent_indent=" " * len(prefisso)))
         if mensile is None:
             righe.append(f"    {voce.motivo}")
+        for avviso in voce.avvisi:
+            righe.append(f"    {avviso}")
     if r.anni_fpld_da_verificare:
         righe.append("  " + r.avviso_stima_ordinaria())
-    if voci:
-        righe.append("  Gli importi delle diverse opzioni non si sommano.")
-    else:
-        righe.append("  Nessuna decorrenza disponibile.")
+    righe.append("  " + avvertenza_opzioni(voci))
     sospese = list(senza_decorrenza(r))
     if sospese:
         righe.append("  Senza decorrenza")
-        for nome, stato in sospese:
+        for nome, stato, motivo in sospese:
             righe.append(f"    {nome} — {stato}")
+            if motivo:
+                righe.append(f"      {motivo}")
     return righe
 
 
