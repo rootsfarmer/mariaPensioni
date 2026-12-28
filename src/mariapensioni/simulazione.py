@@ -41,8 +41,8 @@ AVVISI_STATO = (
 )
 
 AVVERTENZA = (
-    "Simulazione indicativa basata sui dati inseriti e sulle tabelle normative del programma. "
-    "Requisiti e importi definitivi sono stabiliti dall'INPS."
+    "Simulazione basata sui dati inseriti e sulle tabelle normative del programma. "
+    "La stima ha valore indicativo e non legale."
 )
 
 

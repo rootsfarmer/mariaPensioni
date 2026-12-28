@@ -46,6 +46,9 @@ def _crea_parser() -> argparse.ArgumentParser:
     ecocert.add_argument("pdf", help="ECOCERT (estratto conto certificativo) in PDF, non scansionato")
     ecocert.add_argument("--json", action="store_true", help="risultato in formato JSON")
 
+    finestra = sotto.add_parser("finestra", help="apre la finestra del programma (richiede PySide6)")
+    finestra.add_argument("caso", nargs="?", help="estratto conto INPS in XML o file TOML da aprire subito")
+
     calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML o XML")
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
     formati = calcola.add_mutually_exclusive_group()
@@ -125,6 +128,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.comando == "ecocert":
         return _mostra_ecocert(args)
+    if args.comando == "finestra":
+        try:
+            from .finestra import avvia
+        except ImportError as errore:
+            print(f'Finestra non disponibile ({errore}). Installarla con pip install -e ".[gui,pdf]".', file=sys.stderr)
+            return 2
+        return avvia(args.caso)
     if args.comando == "calcola":
         if args.dati_anagrafici and (args.anonimo or args.pdf is None):
             print("Errore: --dati-anagrafici richiede --pdf e non si usa con --anonimo.", file=sys.stderr)

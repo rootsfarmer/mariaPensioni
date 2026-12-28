@@ -1,5 +1,6 @@
 @echo off
 REM Avvio di mariaPensioni con un doppio clic (Windows).
+REM  - Se e' installata, si apre la finestra grafica. Altrimenti si usa il terminale:
 REM  - Si apre una finestra che chiede il file da calcolare: trascinare dentro la
 REM    finestra l'estratto conto INPS in XML, o il file .toml di un caso, e premere Invio.
 REM  - Si puo' anche trascinare il file sopra l'icona di questo file.
@@ -18,6 +19,18 @@ if not exist "%PROGRAMMA%" (
     exit /b 1
 )
 
+REM Finestra grafica, se installata con l'extra "gui". Per usare comunque il terminale:
+REM    avvia_mariapensioni.bat testo
+if /i "%~1"=="testo" (
+    shift
+    goto terminale
+)
+if not exist "%~dp0.venv\Lib\site-packages\PySide6" goto terminale
+if not exist "%~dp0.venv\Scripts\mariapensioni-finestra.exe" goto terminale
+start "" "%~dp0.venv\Scripts\mariapensioni-finestra.exe" %1
+exit /b 0
+
+:terminale
 REM File trascinato sopra l'icona: si calcola subito.
 if not "%~1"=="" "%PROGRAMMA%" calcola "%~1"
 

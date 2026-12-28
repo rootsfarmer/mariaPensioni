@@ -54,7 +54,7 @@ def calcola_pensione(
          Il PDF segue la stessa scelta di anonimato del risultato. Non sovrascrive.
     dati_anagrafici: True riporta nome e data di nascita nella prima pagina del PDF. Solo se
          l'utente lo chiede, con pdf e anonimo=False. In quel caso anche la risposta non è anonima.
-    Le simulazioni sono indicative: requisiti e importi definitivi li stabilisce l'INPS.
+    La stima ha valore indicativo e non legale.
     """
     formati = {"sintesi": sintesi_json, "opzioni": opzioni_json, "testo": resoconto_testo, "json": resoconto_json}
     if formato not in formati:

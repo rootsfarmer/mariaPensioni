@@ -12,7 +12,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 |---|---|
 | Nome | **mariaPensioni** (come mariaIMUF24); comando `mariapensioni` |
 | Linguaggio | Python 3.11+, motore senza dipendenze esterne |
-| Interfaccia | Riga di comando subito; app desktop **PySide6 (Qt)** dalla 1.0 |
+| Interfaccia | Riga di comando e finestra **PySide6 (Qt)**, `finestra.py`, dal 28/12/2026 |
 | Tabelle normative | File TOML in `src/mariapensioni/dati/`, ognuno con fonte e data di aggiornamento |
 | Archivio locale | SQLite, dati solo sul PC dell'utente (dalla GUI) |
 | Pacchetti | Windows: installer/.exe — Linux: AppImage o Flatpak |
@@ -28,7 +28,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
    trasformazione, tassi di capitalizzazione, importi, aliquote. Ogni valore con la fonte.
 3. **Verifiche** (`verifiche.py`) — domande da porre all'assistito e controlli da eseguire,
    mostrati solo quando servono.
-4. **Interfacce** — riga di comando (ora) e GUI PySide6 (1.0), che usano solo il motore.
+4. **Interfacce** — riga di comando e finestra PySide6, che usano solo il motore.
 
 ## Roadmap
 

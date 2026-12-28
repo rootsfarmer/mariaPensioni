@@ -22,13 +22,16 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
-gui = ["PySide6>=6.6"]
+gui = ["PySide6-Essentials>=6.6"]  # la finestra del programma
 mcp = ["mcp>=2.3,<3"]  # solo per il server MCP (uso da parte di un'IA)
 pdf = ["pypdf>=5", "reportlab>=4,<5"]  # ECOCERT e prospetto della simulazione
 
 [project.scripts]
 mariapensioni = "mariapensioni.cli:main"
 mariapensioni-mcp = "mariapensioni.server_mcp:main"
+
+[project.gui-scripts]
+mariapensioni-finestra = "mariapensioni.finestra:main"  # senza il terminale nero
 
 [tool.setuptools.packages.find]
 where = ["src"]

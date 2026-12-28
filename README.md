@@ -5,7 +5,7 @@
 Programma libero e gratuito per la **verifica del diritto a pensione** e la **simulazione dell'importo**
 (gestioni INPS), per Windows e Linux. Pensato per patronati, CAF, consulenti e cittadini.
 
-> Le simulazioni sono indicative. Requisiti e importi definitivi sono stabiliti dall'INPS.
+> La stima ha valore indicativo e non legale.
 
 ## Cosa fa (versione 0.4)
 
@@ -92,8 +92,25 @@ Serve Python 3.11 o successivo. Su Windows, dalla cartella del progetto, usare
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -e .
-pip install -e ".[pdf]"         # per leggere l'ECOCERT e creare il prospetto PDF
+pip install -e ".[gui,pdf]"     # finestra grafica, lettura dell'ECOCERT e prospetto PDF
 ```
+
+### La finestra
+
+Con l'extra `gui` un doppio clic su `avvia_mariapensioni.bat` apre la finestra (oppure `mariapensioni finestra`). Trascinare
+dentro l'estratto conto in XML. Niente viene inviato in rete.
+
+- **Pensioni possibili**: tutte le opzioni in ordine di decorrenza, con età, importo lordo e un confronto a barre. Sotto, le
+  quote e gli avvisi della pensione scelta. **Confronta con** dice dopo quanti anni si recupera l'attesa di una pensione più alta,
+  con importi lordi e fermi nel tempo.
+- **Prova un'ipotesi**: lavoro futuro, data di fine, retribuzione, inflazione. Il file non cambia; per ogni pensione si vede la
+  differenza rispetto ai dati del file. Cumulo e totalizzazione usano solo i contributi già presenti.
+- **Da chiedere**: le domande per l'assistito, da spuntare. **Controlli**: verifiche, ipotesi e limiti del calcolo.
+- **Contributi**: le settimane anno per anno, con gli anni scoperti in evidenza.
+- **Salva PDF** e **Copia messaggio**, un riepilogo semplice e sempre senza nome.
+
+Nome e data di nascita sono nascosti, sullo schermo e nel PDF, finché non si toglie la spunta a «Nascondi nome e nascita».
+Per usare ancora il terminale: `avvia_mariapensioni.bat testo`, o `MARIAPENSIONI_TESTO=1` su Linux.
 
 Su Linux, anche con WSL, eseguire dalla cartella del progetto i comandi seguenti.
 L'ambiente resta nella cartella personale e può convivere con quello Windows.

@@ -29,6 +29,12 @@ leggi_percorso() {
     [[ -n "$percorso" ]]
 }
 
+# Con l'extra "gui" e uno schermo disponibile si apre la finestra. MARIAPENSIONI_TESTO=1 resta nel terminale.
+if [[ -z "${MARIAPENSIONI_TESTO:-}" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] \
+    && "$(dirname -- "$programma")/python" -c "import PySide6.QtWidgets" 2>/dev/null; then
+    exec "$programma" finestra
+fi
+
 printf '%s\n' "mariaPensioni · Linux" "E per un esempio, P per un PDF, Invio per uscire."
 while leggi_percorso "File XML o TOML, E o P: "; do
     case "$percorso" in

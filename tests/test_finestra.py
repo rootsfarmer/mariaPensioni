@@ -1,0 +1,140 @@
+"""Finestra del programma, senza aprirla sullo schermo. Solo dati INVENTATI."""
+
+import os
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QDate, Qt  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from mariapensioni import finestra as modulo  # noqa: E402
+from mariapensioni.input_caso import leggi_caso  # noqa: E402
+from mariapensioni.modelli import Ipotesi  # noqa: E402
+from mariapensioni.opzioni import alternative  # noqa: E402
+from mariapensioni.simulazione import simula  # noqa: E402
+
+ESEMPI = Path(__file__).parents[1] / "esempi"
+NOME = "Persona Inventata"
+
+
+@pytest.fixture
+def finestra(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    modulo.prepara(app)
+    f = modulo.Finestra()
+    testo = (ESEMPI / "sistema_misto.toml").read_text(encoding="utf-8")
+    righe = [f'nome = "{NOME}"' if r.startswith("nome") else r for r in testo.splitlines()]
+    f.file = tmp_path / "caso.toml"
+    f.file.write_text("\n".join(righe), encoding="utf-8")
+    yield f
+    f.close()
+
+
+def tutto_il_testo(f):
+    tabella = [f.tabella.item(i, j).text() for i in range(f.tabella.rowCount()) for j in range(5)]
+    domande = [f.domande.item(i).text() for i in range(f.domande.count())]
+    return "\n".join([f.assistito.text(), f.controlli.toPlainText(), f.resoconto.toPlainText(),
+                      f.dettaglio.toPlainText(), f.esito_confronto.text(), *tabella, *domande])
+
+
+def test_mostra_gli_stessi_importi_del_motore(finestra):
+    finestra.apri(finestra.file)
+    assert finestra.pagine.currentIndex() == 1
+    oggi = finestra.elaborazione.date().toPython()
+    attese = alternative(simula(leggi_caso(finestra.file), Ipotesi(data_elaborazione=oggi)))
+    assert attese and finestra.tabella.rowCount() == len(attese)
+    for i, v in enumerate(attese):
+        assert finestra.tabella.item(i, 1).text() == v.decorrenza.strftime("%d/%m/%Y")
+        assert finestra.tabella.item(i, 3).text() == modulo.formatta_euro(v.mensile)
+
+
+def test_nome_nascosto_finche_non_si_sceglie(finestra):
+    finestra.apri(finestra.file)
+    nascita = finestra.caso.data_nascita.strftime("%d/%m/%Y")
+    assert NOME not in tutto_il_testo(finestra) and nascita not in tutto_il_testo(finestra)
+    finestra.copia_messaggio()
+    assert NOME not in QGuiApplication.clipboard().text()
+    finestra.nascondi.setChecked(False)
+    assert NOME in finestra.assistito.text() and nascita in finestra.assistito.text()
+    # Il messaggio resta senza nome anche con i dati visibili.
+    finestra.copia_messaggio()
+    assert NOME not in QGuiApplication.clipboard().text()
+
+
+def test_ipotesi_di_lavoro_e_ripristino(finestra):
+    finestra.apri(finestra.file)
+    prima = [(v.nome, v.decorrenza, v.mensile) for v in finestra.voci]
+    originale = finestra.caso
+    finestra.lavoro.setCurrentIndex(3)  # non lavora più
+    assert finestra.calcola()
+    assert [(v.nome, v.decorrenza, v.mensile) for v in finestra.voci] != prima
+    assert "Rispetto ai dati del file" in finestra.dettaglio.toPlainText() or len(finestra.voci) < len(prima)
+    assert finestra.caso is originale and finestra.caso.settimane_annue_future > 0
+    finestra.lavoro.setCurrentIndex(2)
+    finestra.fine_lavoro.setDate(QDate(2027, 6, 30))
+    assert finestra.fine_lavoro.isEnabled() and finestra.calcola()
+    assert finestra.risultato.caso.data_cessazione == date(2027, 6, 30)
+    finestra.ripristina()
+    assert [(v.nome, v.decorrenza, v.mensile) for v in finestra.voci] == prima
+
+
+def test_file_sbagliato_non_cancella_il_caso(finestra, tmp_path):
+    rotto = tmp_path / "rotto.xml"
+    rotto.write_text("<non chiuso", encoding="utf-8")
+    finestra.apri(rotto)
+    assert finestra.pagine.currentIndex() == 0 and "non risulta un estratto conto" in finestra.errore.text()
+    assert not finestra.b_pdf.isEnabled()
+    finestra.apri(finestra.file)
+    righe = finestra.tabella.rowCount()
+    finestra.apri(rotto)
+    assert finestra.tabella.rowCount() == righe and finestra.percorso == finestra.file
+    assert finestra.errore_ipotesi.text()
+
+
+def test_confronto_e_domande(finestra):
+    finestra.apri(finestra.file)
+    finestra.tabella.selectRow(0)
+    finestra.confronta.setCurrentIndex(2)
+    assert "l'attesa si recupera" in finestra.esito_confronto.text()
+    finestra.confronta.setCurrentIndex(1)
+    assert "già selezionata" in finestra.esito_confronto.text()
+    for i in range(finestra.domande.count()):
+        assert finestra.domande.item(i).flags() & Qt.ItemFlag.ItemIsUserCheckable
+
+
+def test_testo_del_file_mai_come_html(finestra):
+    finestra.apri(finestra.file)
+    finestra.nascondi.setChecked(False)
+    assert finestra.assistito.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_pdf_con_e_senza_nome(finestra, tmp_path):
+    pytest.importorskip("reportlab")
+    pypdf = pytest.importorskip("pypdf")
+    finestra.apri(finestra.file)
+
+    def testo(nome):
+        assert finestra.salva(tmp_path / nome)
+        return " ".join(p.extract_text() for p in pypdf.PdfReader(tmp_path / nome).pages)
+
+    assert NOME not in testo("anonimo.pdf")
+    finestra.nascondi.setChecked(False)
+    assert NOME in testo("nome.pdf")
+    assert not finestra.salva(tmp_path / "nome.pdf")  # non sovrascrive
+    assert "esiste già" in finestra.statusBar().currentMessage()
+
+
+def test_grafico_con_anni_scoperti(finestra):
+    from mariapensioni.modelli import ContributiAnno
+    finestra.grafico.imposta([ContributiAnno(anno=2000, gestione="FPLD", effettive=52),
+                              ContributiAnno(anno=2002, gestione="ART", effettive=40, figurative=12)])
+    finestra.grafico.resize(600, 300)
+    assert not finestra.grafico.grab().isNull()
+    assert finestra.grafico.descrizione(2001).endswith("Nessun contributo")
+    assert "52 settimane (12 figurative)" in finestra.grafico.descrizione(2002)
