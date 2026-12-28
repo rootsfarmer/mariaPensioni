@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from . import __version__
+from .netto import Netto, calcola_netto, limiti_netto, spiega_netto
 from .simulazione import Risultato
 
 SOLO_DIRITTO = "Il programma verifica solo il diritto."
@@ -97,6 +98,10 @@ def righe_opzioni(voci):
             yield voce, "Con integrazione se spettante per reddito", voce.integrato
 
 
+def netto_di(r: Risultato, voce: Alternativa, mensile: float) -> Netto:
+    return calcola_netto(voce.lordo_annuo(mensile), r.ipotesi.residenza)
+
+
 def gestioni_escluse(r: Risultato) -> str:
     """La stima ordinaria riguarda una sola gestione: lo si dice in prima pagina, vicino agli importi."""
     altre = r.caso.altre_gestioni
@@ -151,6 +156,7 @@ def confronto(r: Risultato) -> dict:
         else:
             riga["lordo_mensile_13"] = round(mensile, 2)
             riga["lordo_annuo"] = round(voce.lordo_annuo(mensile), 2)
+            riga["netto_mensile_13_stimato"] = round(netto_di(r, voce, mensile).mensile, 2)
             if voce.da_verificare:
                 riga["da_verificare"] = True
             if voce.avvisi:
@@ -173,6 +179,7 @@ def confronto(r: Risultato) -> dict:
             "tasso_capitalizzazione_futuro": r.ipotesi.tasso_capitalizzazione_futuro,
             "inflazione_futura": r.ipotesi.inflazione_futura,
         },
+        "netto": spiega_netto(r.ipotesi.residenza) + " " + limiti_netto(),
         "avvisi": r.avvisi,
         "avvertenza": avvertenza_opzioni(voci, r) + " " + r.avvertenza,
         "aggiornamenti_tabelle": {n: d.isoformat() for n, d in r.aggiornamenti_tabelle.items()},

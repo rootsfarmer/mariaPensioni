@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from .errori import ErroreConDettagli
+from .netto import Residenza, trova_residenza
 
 INIZIO_CONTRIBUTIVO = date(1996, 1, 1)
 SETTIMANE_18_ANNI = 936  # 18 anni x 52: soglia al 31/12/1995 tra sistema misto e retributivo
@@ -214,16 +215,19 @@ class Ipotesi:
     tasso_capitalizzazione_futuro: float = 0.03
     inflazione_futura: float = 0.015  # per rivalutare le retribuzioni delle quote A e B
     data_elaborazione: date = field(default_factory=date.today)
+    residenza: Residenza | None = None  # serve solo al netto stimato (addizionali regionale e comunale)
 
     @classmethod
-    def da_percentuali(cls, tasso_futuro: float, inflazione: float, data_elaborazione: date | None = None):
+    def da_percentuali(cls, tasso_futuro: float, inflazione: float, data_elaborazione: date | None = None,
+                       regione: str | None = None, comune: str | None = None):
         """Terminale e server MCP usano percentuali, il motore usa frazioni."""
         for campo, valore in (("tasso_futuro (--tasso-futuro)", tasso_futuro), ("inflazione", inflazione)):
             # Il fattore annuo 1 + tasso deve essere positivo.
             if type(valore) not in (int, float) or not -100 < valore < math.inf:
                 raise ValueError(f"{campo} deve essere una percentuale finita superiore a -100%.")
         return cls(tasso_capitalizzazione_futuro=tasso_futuro / 100, inflazione_futura=inflazione / 100,
-                   data_elaborazione=data_elaborazione or date.today())
+                   data_elaborazione=data_elaborazione or date.today(),
+                   residenza=trova_residenza(regione, comune))
 
     def riepilogo(self) -> str:
         """Parametri impostati, anche se la prestazione non richiede proiezioni."""

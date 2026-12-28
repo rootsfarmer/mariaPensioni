@@ -44,7 +44,7 @@ def test_pdf_cli(caso, tmp_path, capsys):
         assert "684,23" in pagine[0] and "01/05/2026" in pagine[0]
         assert "Maturazione" in pagine[0] and "03/2026" in pagine[0]
         assert "8.894,99" in pagine[0] and "Opzioni senza decorrenza" in pagine[0]
-        assert pagine[0].index("Lordo mensile") < pagine[0].index("684,23") < pagine[0].index("547,95")
+        assert pagine[0].index("Lordo mese") < pagine[0].index("684,23") < pagine[0].index("547,95")
         assert "96.059,13" in testo and "61.151,80" in testo
         tot = next(e for e in dati["esiti_cumulo"] if e["codice"] == "totalizzazione_vecchiaia")
         if "importo" in tot:
@@ -139,7 +139,7 @@ def test_pdf_avviso_visibile_vicino_alla_stima_ordinaria(tmp_path):
     pagine = leggi(salva_pdf(r, tmp_path / "attenzione.pdf"))
     assert "Stima da verificare" in pagine[0]
     assert "FPLD 2010" in pagine[0]
-    assert "Importi lordi stimati" in pagine[0]
+    assert "Importi stimati su 13 mensilità" in pagine[0]
 
 
 @pytest.mark.parametrize("diretto", [True, False])

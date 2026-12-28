@@ -40,7 +40,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 | 0.3 | Artigiani, commercianti, Gestione Separata; computo in Gestione Separata (con confronto automatico) | fatta |
 | 0.4 | Import ECOCERT da PDF (riepilogo controllato sul totale; scansioni rifiutate); controllo automatico dei buchi intorno alle nascite dei figli | fatta |
 | 0.5 | Dipendenti pubblici; **confronto cumulo / totalizzazione / ricongiunzione** | |
-| 0.6 | Netto (IRPEF, addizionali, detrazioni), integrazione al minimo, maggiorazioni | |
+| 0.6 | Netto stimato (IRPEF, detrazione, addizionali: fatto); familiari a carico, integrazione al minimo, maggiorazioni | in corso |
 | 1.0 | GUI PySide6, prospetto PDF, installer | |
 
 ## Qualità

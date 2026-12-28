@@ -13,6 +13,7 @@ from dataclasses import asdict
 from . import __version__
 from .date_utils import servizio_equivalente
 from .import_estratto import CASSE_PUBBLICHE
+from .netto import calcola_netto, limiti_netto, spiega_netto
 from .opzioni import motivo_senza_importo
 from .simulazione import Risultato
 
@@ -33,6 +34,8 @@ def _esiti(r: Risultato, esiti_risultato) -> list[dict]:
             voce["decorrenza"] = _data(e.decorrenza)
         if e.importo_mensile is not None:
             voce["lordo_mensile_13"] = round(e.importo_mensile, 2)
+            netto = calcola_netto(e.importo_mensile * 13, r.ipotesi.residenza)
+            voce["netto_mensile_13_stimato"] = round(netto.mensile, 2)
         elif motivo := motivo_senza_importo(r, e):
             voce["motivo_senza_importo"] = motivo
         if e.importo_opzione is not None:
@@ -65,6 +68,8 @@ def _esiti_cumulo(r: Risultato) -> list[dict]:
             if e.importo:
                 voce["importo"] = {k: round(v, 2) if isinstance(v, float) else v
                                    for k, v in asdict(e.importo).items() if k not in ("dettaglio_contributivo", "quote")}
+                netto = calcola_netto(e.importo.lordo_annuo, r.ipotesi.residenza)
+                voce["importo"]["netto_mensile_13_stimato"] = round(netto.mensile, 2)
                 voce["importo"]["quote"] = [{"gestione": q.gestione, "sistema": q.sistema, "annua": round(q.annua, 2)}
                                             for q in e.importo.quote]
             elif e.motivo_senza_importo:
@@ -97,6 +102,7 @@ def sintesi(r: Risultato) -> dict:
         "esiti": _esiti(r, r.esiti),
         "verifiche": [f"{'DOMANDA: ' if v.domanda else ''}{v.titolo}: {v.testo}" for v in r.verifiche],
         "ipotesi_e_limiti": r.avvisi,
+        "netto": spiega_netto(r.ipotesi.residenza) + " " + limiti_netto(),
         "avvertenza": r.avvertenza,
     }
     if r.anni_fpld_da_verificare:

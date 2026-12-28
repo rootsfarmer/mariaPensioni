@@ -40,6 +40,8 @@ def calcola_pensione(
     tasso_futuro: float = 3.0,
     pdf: str | None = None,
     dati_anagrafici: bool = False,
+    regione: str | None = None,
+    comune: str | None = None,
 ) -> str:
     """Verifica il diritto alle pensioni INPS e stima l'importo (mariaPensioni).
 
@@ -54,6 +56,8 @@ def calcola_pensione(
          Il PDF segue la stessa scelta di anonimato del risultato. Non sovrascrive.
     dati_anagrafici: True riporta nome e data di nascita nella prima pagina del PDF. Solo se
          l'utente lo chiede, con pdf e anonimo=False. In quel caso anche la risposta non è anonima.
+    regione, comune: residenza, per le addizionali del netto stimato (es. "Puglia", "Lecce"). Il Comune
+         basta da solo. Nel risultato anonimo il nome del Comune non compare.
     La stima ha valore indicativo e non legale.
     """
     formati = {"sintesi": sintesi_json, "opzioni": opzioni_json, "testo": resoconto_testo, "json": resoconto_json}
@@ -66,7 +70,7 @@ def calcola_pensione(
     except (TypeError, ValueError):
         return "Errore: data_elaborazione non valida. Usare AAAA-MM-GG."
     try:
-        ipotesi = Ipotesi.da_percentuali(tasso_futuro, inflazione, data)
+        ipotesi = Ipotesi.da_percentuali(tasso_futuro, inflazione, data, regione, comune)
         caso = leggi_caso(percorso)
         risultato = simula(caso, ipotesi)
     except OverflowError:

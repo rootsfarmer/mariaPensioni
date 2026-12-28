@@ -5,6 +5,7 @@ from datetime import date
 from math import ceil
 
 from .date_utils import aggiungi_mesi, eta_in_mesi, formatta_data, formatta_euro, formatta_mesi
+from .netto import Residenza, calcola_netto
 from .opzioni import Alternativa
 
 VALORE_STIMA = "La stima ha valore indicativo e non legale."
@@ -55,16 +56,23 @@ def spiega_confronto(a: Alternativa, b: Alternativa, nascita: date) -> str:
     return testo + " Importi lordi e fermi nel tempo, senza aumenti, tasse e contributi versati nell'attesa."
 
 
-def messaggio_per_assistito(voci: list[Alternativa]) -> str:
+def messaggio_per_assistito(voci: list[Alternativa], residenza: Residenza | None = None) -> str:
     """Testo da incollare in un messaggio: solo paragrafi, senza nomi e senza termini tecnici."""
     con_importo = [v for v in voci if v.mensile is not None]
     if not voci:
         return ("Buongiorno, dall'estratto conto non risulta ancora una data di pensione. "
                 "Prima di dare una risposta servono altre verifiche.")
-    frasi = [f"{v.nome}, dal {formatta_data(v.decorrenza)}: circa {formatta_euro(v.mensile)} lordi al mese per 13 mensilità."
+    def netto(v):
+        # Senza la Regione mancherebbero le addizionali: meglio non promettere una cifra troppo alta.
+        if residenza is None:
+            return ""
+        return f", circa {formatta_euro(calcola_netto(v.lordo_annuo(v.mensile), residenza).mensile)} netti"
+
+    frasi = [f"{v.nome}, dal {formatta_data(v.decorrenza)}: circa {formatta_euro(v.mensile)} lordi{netto(v)} al mese per 13 mensilità."
              for v in con_importo]
     altre = [f"{v.nome}, dal {formatta_data(v.decorrenza)}: importo ancora da calcolare."
              for v in voci if v.mensile is None]
     return "\n\n".join([
         "Buongiorno, ecco il risultato della verifica sull'estratto conto INPS.", *frasi, *altre,
+        *(["Il netto vale per chi ha solo la pensione e nessun familiare a carico."] if residenza and con_importo else []),
         f"Le possibilità non si sommano: se ne sceglie una. {VALORE_STIMA}"])

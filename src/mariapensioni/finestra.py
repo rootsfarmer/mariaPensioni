@@ -15,7 +15,7 @@ from xml.etree.ElementTree import ParseError
 from PySide6.QtCore import QDate, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDateEdit, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton, QScrollArea,
     QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
@@ -27,7 +27,8 @@ from .date_utils import eta_in_mesi, formatta_data, formatta_euro, formatta_mesi
 from .grafici import NOMI_FONDI
 from .input_caso import caso_da_dizionario, leggi_caso
 from .modelli import Caso, Ipotesi
-from .opzioni import alternative, avvertenza_opzioni, senza_decorrenza
+from .netto import Residenza, comuni_della_regione, fisco, limiti_netto, spiega_netto
+from .opzioni import alternative, avvertenza_opzioni, netto_di, senza_decorrenza
 from .report_testo import resoconto_testo
 from .simulazione import Risultato, simula
 
@@ -266,6 +267,23 @@ class Finestra(QMainWindow):
         self.nascondi.setChecked(True)
         self.nascondi.toggled.connect(lambda: self.mostra())
         col.addWidget(self.nascondi)
+        col.addSpacing(10)
+
+        col.addWidget(etichetta("Residenza, per il netto", "titolo"))
+        self.regione = QComboBox()
+        self.regione.addItem("Regione non indicata", None)
+        for nome in fisco()["regionale"]["regioni"]:
+            self.regione.addItem(nome, nome)
+        self.comune = QComboBox(editable=True, insertPolicy=QComboBox.InsertPolicy.NoInsert)
+        # Si può scrivere una parte del nome: l'elenco mostra i Comuni che la contengono.
+        self.comune.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.comune.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.comune.lineEdit().editingFinished.connect(self._comune_scritto)
+        self.regione.currentIndexChanged.connect(lambda: self._riempi_comuni())
+        self.comune.currentIndexChanged.connect(lambda: self._residenza_cambiata())
+        col.addWidget(self.regione)
+        col.addWidget(self.comune)
+        self._riempi_comuni()
         col.addSpacing(14)
 
         col.addWidget(etichetta("Prova un'ipotesi", "titolo"))
@@ -301,6 +319,36 @@ class Finestra(QMainWindow):
         scorrevole.setFixedWidth(300)
         return scorrevole
 
+    # --- Residenza --------------------------------------------------------------------
+
+    def _riempi_comuni(self):
+        """Cambiata la Regione, l'elenco riparte dai suoi Comuni."""
+        self.comune.blockSignals(True)
+        self.comune.clear()
+        self.comune.addItem("Comune non indicato", None)
+        for c in comuni_della_regione(self.regione.currentData()) if self.regione.currentData() else []:
+            self.comune.addItem(c.etichetta, c)
+        self.comune.setEnabled(self.comune.count() > 1)
+        self.comune.blockSignals(False)
+        self._residenza_cambiata()
+
+    def _comune_scritto(self):
+        """Un testo che non è nell'elenco non vale: si torna all'ultima scelta."""
+        i = self.comune.findText(self.comune.currentText().strip(), Qt.MatchFlag.MatchFixedString)
+        if i >= 0:
+            self.comune.setCurrentIndex(i)
+        self.comune.setEditText(self.comune.itemText(self.comune.currentIndex()))
+
+    def residenza(self) -> Residenza | None:
+        regione = self.regione.currentData()
+        return Residenza(regione, self.comune.currentData()) if regione else None
+
+    def _residenza_cambiata(self):
+        """Il lordo non cambia: basta rifare il netto."""
+        if self.risultato is not None:
+            self.risultato = replace(self.risultato, ipotesi=replace(self.risultato.ipotesi, residenza=self.residenza()))
+            self.mostra()
+
     def _numero(self, minimo, massimo, decimali, suffisso, passo) -> QDoubleSpinBox:
         n = QDoubleSpinBox(minimum=minimo, maximum=massimo, decimals=decimali, suffix=suffisso, singleStep=passo)
         n.setGroupSeparatorShown(True)
@@ -312,8 +360,10 @@ class Finestra(QMainWindow):
         col.setContentsMargins(0, 10, 0, 0)
         self.avvertenza = etichetta("", "grigio")
         col.addWidget(self.avvertenza)
-        self.tabella = QTableWidget(0, 6)
-        self.tabella.setHorizontalHeaderLabels(["Pensione", "Decorrenza", "Età", "Lordo al mese (13 rate)", "Lordo annuo", ""])
+        self.tabella = QTableWidget(0, 7)
+        self.tabella.setHorizontalHeaderLabels(["Pensione", "Decorrenza", "Età", "Lordo al mese", "Lordo annuo", "Netto al mese", ""])
+        for n, testo in ((3, "Per 13 mensilità."), (5, "Stima per 13 mensilità. Le condizioni sono scritte sopra la tabella.")):
+            self.tabella.horizontalHeaderItem(n).setToolTip(testo)
         self.tabella.verticalHeader().hide()
         self.tabella.setShowGrid(False)
         self.tabella.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -322,10 +372,10 @@ class Finestra(QMainWindow):
         testa = self.tabella.horizontalHeader()
         testa.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         testa.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        testa.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
-        self.tabella.setColumnWidth(5, 150)
+        testa.setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
+        self.tabella.setColumnWidth(6, 100)
         self.tabella.horizontalHeaderItem(0).setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for n in (3, 4):
+        for n in (3, 4, 5):
             self.tabella.horizontalHeaderItem(n).setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         # Un nome lungo va a capo: l'altezza delle righe segue la larghezza della colonna.
         testa.sectionResized.connect(lambda *_: self._altezza_righe())
@@ -388,6 +438,8 @@ class Finestra(QMainWindow):
             caso = leggi_caso(percorso)
         except (OSError, ValueError, TypeError, ParseError) as errore:
             return self._errore_apertura(f"Il file non risulta un estratto conto INPS riconosciuto. {errore}")
+        # Un altro file può essere di un'altra persona: la Regione resta, il Comune si sceglie di nuovo.
+        self.comune.setCurrentIndex(0)
         self._nuovo_caso(caso, percorso)
 
     def _errore_apertura(self, testo):
@@ -471,7 +523,7 @@ class Finestra(QMainWindow):
         try:
             ipotesi = Ipotesi.da_percentuali(self.capitalizzazione.value(), self.inflazione.value(),
                                              self.elaborazione.date().toPython())
-            self.risultato = simula(self._caso_ipotizzato(), ipotesi)
+            self.risultato = simula(self._caso_ipotizzato(), replace(ipotesi, residenza=self.residenza()))
         except OverflowError:
             self.errore_ipotesi.setText("Valori fuori intervallo: controllare date, importi e percentuali.")
             return False
@@ -501,7 +553,9 @@ class Finestra(QMainWindow):
                   f"Contributi: {r.caso.settimane_totali:.0f} settimane ({settimane_in_anni_mesi(r.caso.settimane_totali)})"]
         self.assistito.setText("\n".join(righe))
         self._riempi_tabella(vero.caso.data_nascita)
-        self.avvertenza.setText(avvertenza_opzioni(self.voci, r))
+        con_importo = any(v.mensile is not None for v in self.voci)
+        self.avvertenza.setText(avvertenza_opzioni(self.voci, r) + (
+            " " + spiega_netto(r.ipotesi.residenza) if con_importo else ""))
         self._riempi_domande(r)
         self._riempi_controlli(r)
         self._riempi_contributi(r)
@@ -522,9 +576,10 @@ class Finestra(QMainWindow):
             for col, testo in enumerate(["\n".join((v.nome, "  ·  ".join([v.gruppo, *segni]))), formatta_data(v.decorrenza),
                                          f"{eta_in_mesi(nascita, v.decorrenza) // 12} anni",
                                          formatta_euro(v.mensile) if annuo is not None else "da calcolare",
-                                         formatta_euro(annuo) if annuo is not None else ""]):
+                                         formatta_euro(annuo) if annuo is not None else "",
+                                         formatta_euro(self._netto(v).mensile) if annuo is not None else ""]):
                 cella = QTableWidgetItem(testo)
-                if col == 3 and annuo is not None:
+                if col in (3, 5) and annuo is not None:
                     carattere = cella.font()
                     carattere.setBold(True)
                     cella.setFont(carattere)
@@ -532,7 +587,7 @@ class Finestra(QMainWindow):
                     cella.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.tabella.setItem(i, col, cella)
             if annuo is not None:
-                self.tabella.setCellWidget(i, 5, Barra(max(v.mensile, 0) / massimo))
+                self.tabella.setCellWidget(i, 6, Barra(max(v.mensile, 0) / massimo))
             self.confronta.addItem(f"{v.nome}, {v.gruppo}, dal {formatta_data(v.decorrenza)}", i)
         # Le larghezze definitive ci sono solo dopo che Qt ha disposto la tabella.
         QTimer.singleShot(0, self._altezza_righe)
@@ -540,6 +595,9 @@ class Finestra(QMainWindow):
         if self.voci:
             self.tabella.selectRow(0)
         self.mostra_dettaglio()
+
+    def _netto(self, v):
+        return netto_di(self.risultato, v, v.mensile)
 
     def _altezza_righe(self):
         largo = self.tabella.columnWidth(0) - 24
@@ -565,6 +623,11 @@ class Finestra(QMainWindow):
             righe.append("Da dove viene l'importo annuo:<table cellpadding='3'>" + "".join(
                 f"<tr><td>{escape(nome)}</td><td align='right'><b>{formatta_euro(valore)}</b></td></tr>"
                 for nome, valore in v.quote) + "</table>")
+        if v.mensile is not None:
+            n = self._netto(v)
+            righe.append(f"Dal lordo al netto stimato: {formatta_euro(n.lordo_annuo)} meno IRPEF {formatta_euro(n.irpef)}, "
+                         f"regionale {formatta_euro(n.regionale)}, comunale {formatta_euro(n.comunale)} = "
+                         f"<b>{formatta_euro(n.annuo)}</b> l'anno, <b>{formatta_euro(n.mensile)}</b> al mese. {limiti_netto()}")
         for testo, valore in (("Con l'opzione per il calcolo contributivo", v.opzione),
                               ("Con l'integrazione al minimo, se spetta per reddito", v.integrato)):
             if valore is not None:
@@ -642,7 +705,8 @@ class Finestra(QMainWindow):
     # --- Uscite -----------------------------------------------------------------------
 
     def copia_messaggio(self):
-        QGuiApplication.clipboard().setText(messaggio_per_assistito(alternative(anonimizza(self.risultato))))
+        QGuiApplication.clipboard().setText(messaggio_per_assistito(
+            alternative(anonimizza(self.risultato)), self.residenza()))
         self.statusBar().showMessage("Messaggio copiato, senza nome: incollarlo e rileggerlo prima di inviarlo.")
 
     def scegli_pdf(self):

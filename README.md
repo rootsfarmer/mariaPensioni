@@ -100,9 +100,10 @@ pip install -e ".[gui,pdf]"     # finestra grafica, lettura dell'ECOCERT e prosp
 Con l'extra `gui` un doppio clic su `avvia_mariapensioni.bat` apre la finestra (oppure `mariapensioni finestra`). Trascinare
 dentro l'estratto conto in XML. Niente viene inviato in rete.
 
-- **Pensioni possibili**: tutte le opzioni in ordine di decorrenza, con età, importo lordo e un confronto a barre. Sotto, le
-  quote e gli avvisi della pensione scelta. **Confronta con** dice dopo quanti anni si recupera l'attesa di una pensione più alta,
+- **Pensioni possibili**: tutte le opzioni in ordine di decorrenza, con età, importo lordo, netto stimato e un confronto a barre. Sotto, le
+  quote, il passaggio dal lordo al netto e gli avvisi della pensione scelta. **Confronta con** dice dopo quanti anni si recupera l'attesa di una pensione più alta,
   con importi lordi e fermi nel tempo.
+- **Residenza, per il netto**: Regione e Comune servono per le addizionali. Senza, il netto comprende solo l'IRPEF e lo dice.
 - **Prova un'ipotesi**: lavoro futuro, data di fine, retribuzione, inflazione. Il file non cambia; per ogni pensione si vede la
   differenza rispetto ai dati del file. Cumulo e totalizzazione usano solo i contributi già presenti.
 - **Da chiedere**: le domande per l'assistito, da spuntare. **Controlli**: verifiche, ipotesi e limiti del calcolo.
@@ -111,6 +112,23 @@ dentro l'estratto conto in XML. Niente viene inviato in rete.
 
 Nome e data di nascita sono nascosti, sullo schermo e nel PDF, finché non si toglie la spunta a «Nascondi nome e nascita».
 Per usare ancora il terminale: `avvia_mariapensioni.bat testo`, o `MARIAPENSIONI_TESTO=1` su Linux.
+
+### Il netto stimato
+
+Accanto al lordo compare il netto, anche da terminale: `mariapensioni calcola caso.toml --comune Lecce` (se due Comuni hanno lo
+stesso nome, scrivere anche la provincia: `--comune "Castro (LE)"`; per la sola Regione, `--regione Puglia`).
+
+- Comprende IRPEF, detrazione per redditi da pensione, addizionale regionale e addizionale comunale con la soglia di esenzione.
+- Vale per un anno intero, per chi ha solo la pensione. Non considera familiari a carico, disabilità, altri redditi,
+  cessioni del quinto e altre trattenute.
+- Usa le regole 2026 anche per le pensioni degli anni successivi, finché le tabelle non vengono aggiornate.
+- Le addizionali si calcolano fascia per fascia; l'INPS le trattiene per la maggior parte nell'anno successivo, quindi nel
+  primo anno di pensione la rata può essere più alta.
+- Le aliquote sono quelle pubblicate dal Dipartimento delle Finanze (28/12/2026). Per tre Comuni con dati non leggibili
+  (Castegnero Nanto, Moretta, Roburent) l'addizionale comunale non è compresa e il programma lo segnala.
+- Le tabelle sono in `dati/fisco.toml` e `dati/addizionali_comunali.csv`; ogni anno si rifanno con
+  `strumenti/aggiorna_addizionali.py`.
+- Nei risultati anonimi il nome del Comune non compare.
 
 Su Linux, anche con WSL, eseguire dalla cartella del progetto i comandi seguenti.
 L'ambiente resta nella cartella personale e può convivere con quello Windows.
@@ -277,7 +295,7 @@ mariapensioni calcola esempi/cumulo.toml --data-elaborazione 2026-04-01 --anonim
 ```
 
 Il PDF si apre con tutte le opzioni in ordine di decorrenza, con maturazione, lordo
-mensile e lordo annuo. Le opzioni senza data sono elencate a parte. Seguono le
+mensile, lordo annuo e netto stimato. Le opzioni senza data sono elencate a parte. Seguono le
 verifiche e il dettaglio della prima opzione per cui è disponibile un importo.
 La tabella iniziale conserva l'ordine delle decorrenze anche quando la prima
 prestazione consente di verificare solo il diritto. Il prospetto e la sintesi

@@ -14,7 +14,8 @@ from .date_utils import (
 )
 from .grafici import grafici_situazione
 from .import_estratto import CASSE_PUBBLICHE, NOMI_FONDI
-from .opzioni import alternative, avvertenza_opzioni, righe_opzioni, senza_decorrenza
+from .netto import fisco, limiti_netto, spiega_netto
+from .opzioni import alternative, avvertenza_opzioni, netto_di, righe_opzioni, senza_decorrenza
 from .simulazione import Risultato
 
 LARGHEZZA_RIGA = 110  # le righe più lunghe vanno a capo, così si leggono in ogni finestra
@@ -136,13 +137,15 @@ def _quadro_opzioni(r: Risultato) -> list[str]:
     righe = ["OPZIONI DI PENSIONAMENTO"]
     voci = alternative(r)
     if voci:
-        righe.append("  Decorrenza    Lordo mensile (13)      Lordo annuo    Prestazione e gestione")
+        righe.append("  Importi su 13 mensilità. Il netto è una stima.")
+        righe.append("  Decorrenza    Lordo al mese    Lordo annuo  Netto al mese    Prestazione e gestione")
     for voce, gruppo, mensile in righe_opzioni(voci):
         if mensile is None:
-            importi = f"{'Non calcolato':>19}  {'-':>15}"
+            importi = f"{'Non calcolato':>14}  {'-':>13}  {'-':>13}"
         else:
             annuo = voce.lordo_annuo(mensile)
-            importi = f"{formatta_euro(mensile):>19}  {formatta_euro(annuo):>15}"
+            netto = netto_di(r, voce, mensile).mensile
+            importi = f"{formatta_euro(mensile):>14}  {formatta_euro(annuo):>13}  {formatta_euro(netto):>13}"
         nome = voce.nome.removeprefix("Pensione di ").removeprefix("Pensione ")
         nome = nome[:1].upper() + nome[1:]
         if gruppo != "Periodi di più gestioni":
@@ -157,6 +160,8 @@ def _quadro_opzioni(r: Risultato) -> list[str]:
     if r.anni_fpld_da_verificare:
         righe.append("  " + r.avviso_stima_ordinaria())
     righe.append("  " + avvertenza_opzioni(voci, r))
+    if any(mensile is not None for _, _, mensile in righe_opzioni(voci)):
+        righe.append("  " + spiega_netto(r.ipotesi.residenza) + " " + limiti_netto())
     sospese = list(senza_decorrenza(r))
     if sospese:
         righe.append("  Senza decorrenza")
@@ -235,6 +240,7 @@ def resoconto_testo(r: Risultato, dettaglio: bool = False) -> str:
     a("TABELLE NORMATIVE AGGIORNATE AL")
     for nome, d in r.aggiornamenti_tabelle.items():
         a(f"  {nome}: {formatta_data(d)}")
+    a(f"  imposte per il netto stimato: {formatta_data(fisco()['aggiornato'])}")
     a("")
     a(r.avvertenza)
     a("")
@@ -251,6 +257,12 @@ def _serializza(valore):
 def resoconto_json(r: Risultato) -> str:
     dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
     dati.update(asdict(r))
+    # Il JSON completo resta uguale se la residenza non è indicata.
+    residenza = r.ipotesi.residenza
+    dati["ipotesi"].pop("residenza")
+    if residenza:
+        dati["ipotesi"]["residenza"] = {"regione": residenza.regione,
+                                        "comune": residenza.comune.etichetta if residenza.comune else None}
     if not r.anni_fpld_da_verificare:
         dati.pop("anni_fpld_da_verificare")
     for campo in ("anni_incompleti_cumulo", "anni_disoccupazione_fpld", "anni_incompleti_gs",

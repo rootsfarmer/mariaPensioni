@@ -77,6 +77,8 @@ def _crea_parser() -> argparse.ArgumentParser:
         help="inflazione annua ipotizzata per rivalutare le retribuzioni delle quote A e B "
         "e prolungare il tetto pensionabile, per le decorrenze non ancora in tabella, in %% (predefinito 1,5)",
     )
+    calcola.add_argument("--regione", help="Regione di residenza, per il netto stimato (es. Puglia)")
+    calcola.add_argument("--comune", help="Comune di residenza, per il netto stimato (es. Lecce, oppure \"Castro (LE)\")")
     calcola.add_argument(
         "--data-elaborazione", type=date.fromisoformat, default=None,
         help="data di elaborazione AAAA-MM-GG (predefinita: oggi)",
@@ -145,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Errore nel file del caso: {descrizione(errore, args.anonimo)}", file=sys.stderr)
             return 2
         try:
-            ipotesi = Ipotesi.da_percentuali(args.tasso_futuro, args.inflazione, args.data_elaborazione)
+            ipotesi = Ipotesi.da_percentuali(args.tasso_futuro, args.inflazione, args.data_elaborazione,
+                                             args.regione, args.comune)
             risultato = simula(caso, ipotesi)
         except OverflowError:
             print("Errore: valori fuori intervallo. Verificare date, importi e tassi.", file=sys.stderr)

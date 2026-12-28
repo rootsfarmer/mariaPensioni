@@ -37,7 +37,7 @@ def finestra(tmp_path):
 
 
 def tutto_il_testo(f):
-    tabella = [f.tabella.item(i, j).text() for i in range(f.tabella.rowCount()) for j in range(5)]
+    tabella = [f.tabella.item(i, j).text() for i in range(f.tabella.rowCount()) for j in range(6)]
     domande = [f.domande.item(i).text() for i in range(f.domande.count())]
     return "\n".join([f.assistito.text(), f.controlli.toPlainText(), f.resoconto.toPlainText(),
                       f.dettaglio.toPlainText(), f.esito_confronto.text(), *tabella, *domande])
@@ -138,3 +138,30 @@ def test_grafico_con_anni_scoperti(finestra):
     assert not finestra.grafico.grab().isNull()
     assert finestra.grafico.descrizione(2001).endswith("Nessun contributo")
     assert "52 settimane (12 figurative)" in finestra.grafico.descrizione(2002)
+
+
+def test_residenza_cambia_solo_il_netto(finestra):
+    finestra.apri(finestra.file)
+    riga = next(i for i, v in enumerate(finestra.voci) if v.mensile is not None)
+    lordo, netto = (finestra.tabella.item(riga, n).text() for n in (3, 5))
+    finestra.regione.setCurrentText("Puglia")
+    finestra.comune.setEditText("monteroni di lecce (le)")
+    finestra._comune_scritto()
+    assert finestra.residenza().comune.nome == "Monteroni di Lecce"
+    assert finestra.tabella.item(riga, 3).text() == lordo and finestra.tabella.item(riga, 5).text() != netto
+    # La scelta resta dopo un ricalcolo, ma nella vista anonima il nome del Comune non si legge.
+    finestra.calcola()
+    assert finestra.risultato.ipotesi.residenza == finestra.residenza()
+    assert "Monteroni" not in tutto_il_testo(finestra) + finestra.avvertenza.text()
+    # Un testo che non è nell'elenco non cambia la scelta.
+    finestra.comune.setEditText("Paese che non esiste")
+    finestra._comune_scritto()
+    assert finestra.comune.currentText() == "Monteroni di Lecce (LE)"
+
+
+def test_cambiando_file_il_comune_si_azzera(finestra):
+    finestra.apri(finestra.file)
+    finestra.regione.setCurrentText("Puglia")
+    finestra.comune.setCurrentIndex(3)
+    finestra.apri(finestra.file)
+    assert finestra.residenza().regione == "Puglia" and finestra.residenza().comune is None

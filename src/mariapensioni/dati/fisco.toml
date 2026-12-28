@@ -1,0 +1,129 @@
+# Imposte sulla pensione, per stimare il netto. Tutte le aliquote sono in percentuale.
+# Aggiornare a gennaio (legge di bilancio) e dopo il 20 dicembre (addizionali: strumenti/aggiorna_addizionali.py).
+# Finché manca un anno nuovo, il programma usa queste regole anche per le pensioni future e lo dice.
+
+aggiornato = 2026-12-28
+anno = 2026
+
+[irpef]
+# [fino a, aliquota]. inf vuol dire senza limite.
+scaglioni = [[28000, 23.0], [50000, 33.0], [inf, 43.0]]
+fonte = "TUIR (DPR 917/1986), art. 11, c. 1, testo in vigore dal 01/01/2026"
+
+[detrazione_pensione]
+piena = 1955.0            # reddito fino a 8.500 euro
+piena_fino_a = 8500.0
+base = 700.0              # poi 700 + 1.255 x (28.000 - reddito) / 19.500
+aggiunta = 1255.0
+media_fino_a = 28000.0
+zero_da = 50000.0         # infine 700 x (50.000 - reddito) / 22.000
+aumento = 50.0            # 50 euro in più se il reddito supera 25.000 e non 29.000
+aumento_oltre = 25000.0
+aumento_fino_a = 29000.0
+fonte = "TUIR, art. 13, c. 3, 3-bis e 6 (i rapporti si troncano a quattro decimali)"
+
+# Addizionale regionale. Campi facoltativi:
+# - agevolata: chi non supera quel reddito paga quell'aliquota su tutto (0 = niente);
+# - detrazioni: importi tolti dall'addizionale a chi sta tra "oltre" e "fino_a";
+#   con "cresce_in" l'importo sale in proporzione, fino al massimo indicato.
+# Non sono riportate le agevolazioni per figli e disabilità: il programma non conosce la famiglia.
+[regionale]
+fonte = "Dipartimento delle Finanze, elenco 2026 delle addizionali regionali, letto il 28/12/2026"
+
+[regionale.regioni."Abruzzo"]
+province = ["AQ", "CH", "PE", "TE"]
+scaglioni = [[28000, 1.67], [50000, 2.87], [inf, 3.33]]
+
+[regionale.regioni."Basilicata"]
+province = ["MT", "PZ"]
+scaglioni = [[inf, 1.23]]
+
+[regionale.regioni."Bolzano"]
+province = ["BZ"]
+scaglioni = [[50000, 1.23], [inf, 1.73]]
+detrazioni = [
+    { oltre = 0, fino_a = 90000, importo = 430.50 },
+    { oltre = 50000, fino_a = inf, importo = 125.0, cresce_in = 25000 },
+]
+
+[regionale.regioni."Calabria"]
+province = ["CS", "CZ", "KR", "RC", "VV"]
+scaglioni = [[inf, 1.73]]
+
+[regionale.regioni."Campania"]
+province = ["AV", "BN", "CE", "NA", "SA"]
+scaglioni = [[15000, 1.73], [28000, 2.96], [50000, 3.20], [inf, 3.33]]
+
+[regionale.regioni."Emilia-Romagna"]
+province = ["BO", "FC", "FE", "MO", "PC", "PR", "RA", "RE", "RN"]
+scaglioni = [[15000, 1.33], [28000, 1.93], [50000, 2.78], [inf, 3.33]]
+
+[regionale.regioni."Friuli-Venezia Giulia"]
+province = ["GO", "PN", "TS", "UD"]
+scaglioni = [[inf, 1.23]]
+agevolata = { fino_a = 15000, aliquota = 0.70 }
+
+[regionale.regioni."Lazio"]
+province = ["FR", "LT", "RI", "RM", "VT"]
+scaglioni = [[15000, 1.73], [inf, 3.33]]
+agevolata = { fino_a = 28000, aliquota = 1.73 }
+detrazioni = [{ oltre = 28000, fino_a = 30000, importo = 60.0 }]
+
+[regionale.regioni."Liguria"]
+province = ["GE", "IM", "SP", "SV"]
+scaglioni = [[28000, 1.23], [50000, 3.18], [inf, 3.23]]
+
+[regionale.regioni."Lombardia"]
+province = ["BG", "BS", "CO", "CR", "LC", "LO", "MB", "MI", "MN", "PV", "SO", "VA"]
+scaglioni = [[15000, 1.23], [28000, 1.58], [50000, 1.72], [inf, 1.73]]
+
+[regionale.regioni."Marche"]
+province = ["AN", "AP", "FM", "MC", "PU"]
+scaglioni = [[15000, 1.23], [28000, 1.53], [50000, 1.70], [inf, 1.73]]
+
+# Il Ministero pubblica due serie: vale la seconda, n. 2227 del 19/06/2026.
+[regionale.regioni."Molise"]
+province = ["CB", "IS"]
+scaglioni = [[15000, 2.03], [28000, 2.23], [inf, 3.63]]
+
+[regionale.regioni."Piemonte"]
+province = ["AL", "AT", "BI", "CN", "NO", "TO", "VB", "VC"]
+scaglioni = [[15000, 1.62], [28000, 2.68], [50000, 3.31], [inf, 3.33]]
+
+# Il Ministero pubblica due serie: vale la seconda, n. 2207 del 29/05/2026
+# (decreto n. 3 del 28/05/2026 del commissario ad acta: "ha rideterminato le aliquote").
+[regionale.regioni."Puglia"]
+province = ["BA", "BR", "BT", "FG", "LE", "TA"]
+scaglioni = [[15000, 1.33], [28000, 2.13], [50000, 3.23], [inf, 3.33]]
+
+[regionale.regioni."Sardegna"]
+province = ["CA", "NU", "OG", "OR", "OT", "SS", "SU", "VS"]
+scaglioni = [[inf, 1.23]]
+
+[regionale.regioni."Sicilia"]
+province = ["AG", "CL", "CT", "EN", "ME", "PA", "RG", "SR", "TP"]
+scaglioni = [[inf, 1.23]]
+
+[regionale.regioni."Toscana"]
+province = ["AR", "FI", "GR", "LI", "LU", "MS", "PI", "PO", "PT", "SI"]
+scaglioni = [[15000, 1.42], [28000, 1.43], [50000, 3.32], [inf, 3.33]]
+
+[regionale.regioni."Trento"]
+province = ["TN"]
+scaglioni = [[50000, 1.23], [inf, 1.73]]
+agevolata = { fino_a = 30000, aliquota = 0 }
+
+[regionale.regioni."Umbria"]
+province = ["PG", "TR"]
+scaglioni = [[15000, 1.73], [28000, 3.02], [50000, 3.12], [inf, 3.33]]
+agevolata = { fino_a = 28000, aliquota = 1.23 }
+detrazioni = [{ oltre = 28000, fino_a = 50000, importo = 150.0 }]
+
+[regionale.regioni."Valle d'Aosta"]
+province = ["AO"]
+scaglioni = [[inf, 1.23]]
+agevolata = { fino_a = 15000, aliquota = 0 }
+
+[regionale.regioni."Veneto"]
+province = ["BL", "PD", "RO", "TV", "VE", "VI", "VR"]
+scaglioni = [[inf, 1.23]]

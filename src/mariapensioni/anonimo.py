@@ -137,6 +137,7 @@ def anonimizza(r: Risultato) -> Risultato:
     return replace(
         r,
         caso=caso,
+        ipotesi=replace(r.ipotesi, residenza=r.ipotesi.residenza and r.ipotesi.residenza.senza_nome()),
         avvisi=[pulisci(n) for n in r.avvisi],
         esiti=senza_compleanno(r.esiti),
         esiti_computo=senza_compleanno(r.esiti_computo),

@@ -9,8 +9,9 @@ from pathlib import Path
 from . import __version__
 from .date_utils import formatta_settimane, servizio_equivalente
 from .import_estratto import CASSE_PUBBLICHE
+from .netto import fisco, limiti_netto, spiega_netto
 from .opzioni import (
-    SOLO_DIRITTO, alternative, avvertenza_opzioni, gruppo_principale, righe_opzioni, senza_decorrenza,
+    SOLO_DIRITTO, alternative, avvertenza_opzioni, gruppo_principale, netto_di, righe_opzioni, senza_decorrenza,
 )
 from .simulazione import Risultato
 
@@ -128,10 +129,10 @@ class Prospetto:
         if self.dati_anagrafici and self.n == 1:
             self.riquadro_anagrafico()
             y += 58
-        self.testo(40, y, "Importi lordi stimati su 13 mensilità, in ordine di decorrenza.", 10.5, GRIGIO)
+        self.testo(40, y, "Importi stimati su 13 mensilità, in ordine di decorrenza.", 10.5, GRIGIO)
         self.fondo(40, y+20, 515, 28, CHIARO)
-        for x, titolo in [(48, "Prestazione e gestione"), (245, "Maturazione"), (319, "Decorrenza"),
-                          (459, "Lordo mensile"), (547, "Lordo annuo")]:
+        for x, titolo in [(48, "Prestazione e gestione"), (216, "Maturazione"), (284, "Decorrenza"),
+                          (416, "Lordo mese"), (484, "Lordo annuo"), (549, "Netto mese")]:
             self.testo(x, y+38, titolo, 9.5, BLU, GRASSETTO, x > 380)
         self.y = y + 48
 
@@ -160,18 +161,19 @@ class Prospetto:
             self.intestazione_opzioni()
         t, y = self.testo, self.y
         nome = a.nome.removeprefix("Pensione di ").removeprefix("Pensione ")
-        t(48, y+19, nome[:1].upper() + nome[1:], 10.5, TESTO, GRASSETTO, limite=188)
-        t(48, y+34, gruppo, 9.5, GRIGIO, limite=188)
-        t(245, y+19, self.maturazione(a.maturazione), 10, GRIGIO, limite=68)
-        t(319, y+19, a.decorrenza.strftime("%d/%m/%Y"), 10.5)
+        t(48, y+19, nome[:1].upper() + nome[1:], 10.5, TESTO, GRASSETTO, limite=162)
+        t(48, y+34, gruppo, 9.5, GRIGIO, limite=162)
+        t(216, y+19, self.maturazione(a.maturazione), 10, GRIGIO, limite=62)
+        t(284, y+19, a.decorrenza.strftime("%d/%m/%Y"), 10.5)
         if mensile is None:
             t(547, y+19, "Non calcolato", 10, GRIGIO, NORMALE, True)
             motivo = SOLO_DIRITTO if a.motivo == SOLO_DIRITTO else "Vedi nota sotto la tabella"
             t(547, y+34, motivo, 9, GRIGIO, NORMALE, True)
         else:
             annuo = a.lordo_annuo(mensile)
-            t(459, y+19, euro(mensile), 10.5, TESTO, NORMALE, True, 76)
-            t(547, y+19, euro(annuo), 10.5, TESTO, NORMALE, True, 81)
+            t(416, y+19, euro(mensile), 10.5, TESTO, NORMALE, True, 70)
+            t(484, y+19, euro(annuo), 10.5, TESTO, NORMALE, True, 62)
+            t(549, y+19, euro(netto_di(self.r, a, mensile).mensile), 10.5, TESTO, GRASSETTO, True, 58)
             if a.da_verificare:
                 t(547, y+34, "Stima da verificare", 9, BLU, GRASSETTO, True)
         self.y += 46
@@ -182,7 +184,7 @@ class Prospetto:
         self.intestazione_opzioni()
         for voce, gruppo, mensile in righe_opzioni(self.voci):
             self.riga_opzione(voce, gruppo, mensile)
-        self.y += 22
+        self.y += 16
         if r.anni_fpld_da_verificare:
             self.paragrafo(r.avviso_stima_ordinaria(), BLU, GRASSETTO)
         for a in self.voci:
@@ -191,19 +193,21 @@ class Prospetto:
             if a.avvisi:
                 self.paragrafo(f"{a.nome} — " + " ".join(a.avvisi))
         self.paragrafo(avvertenza_opzioni(self.voci, r))
+        if any(mensile is not None for _, _, mensile in righe_opzioni(self.voci)):
+            self.paragrafo(spiega_netto(r.ipotesi.residenza))
         # Riportare anche gli esiti senza data, separati dalle decorrenze effettive.
         sospese = list(senza_decorrenza(r))
         if sospese:
-            self.y += 12
+            self.y += 6
             self.sezione_breve("Opzioni senza decorrenza", 55)
             for nome, stato, motivo in sospese:
                 self.spazio(62 if motivo else 23)
                 t(40, self.y, nome, 10, TESTO, limite=307)
                 t(555, self.y, stato[:1].upper() + stato[1:], 10, GRIGIO, NORMALE, True, 198)
-                self.y += 21
+                self.y += 19
                 if motivo:
                     self.paragrafo(motivo)
-        self.y += 19
+        self.y += 10
         controlli = [v.titolo for v in r.verifiche if v.domanda]
         if r.esiti_computo or r.caso.computo_gs:
             controlli.insert(0, "Verificare il computo nella Gestione Separata. La scelta è irrevocabile.")
@@ -270,6 +274,10 @@ class Prospetto:
               11, BLU, GRASSETTO, True, 295)
             self.y += 45
             self.paragrafo("Totale calcolato prima di arrotondare le singole quote ai centesimi.")
+            n = netto_di(r, a, a.mensile)
+            self.paragrafo(f"Netto stimato: {euro(annuo)} meno IRPEF {euro(n.irpef)}, addizionale regionale "
+                           f"{euro(n.regionale)} e comunale {euro(n.comunale)} = {euro(n.annuo)} l'anno, "
+                           f"{euro(n.mensile)} al mese per 13 mensilità. {limiti_netto()}")
         self.sezione_breve("Requisiti e alternative")
         for e in r.esiti_cumulo:
             if e.codice == "ricongiunzione":
@@ -309,11 +317,12 @@ class Prospetto:
         per_data = {}
         for nome, data in self.r.aggiornamenti_tabelle.items():
             per_data.setdefault(data, []).append(nome)
+        per_data.setdefault(fisco()["aggiornato"], []).append("imposte per il netto")
         if not per_data:
             return
         righe = [(data, simpleSplit("  •  ".join(nomi), NORMALE, 9.5, 429))
                  for data, nomi in sorted(per_data.items())]
-        self.sezione_breve("Aggiornamento delle tabelle", 33 + sum(14 * len(v) + 4 for _, v in righe))
+        self.sezione_breve("Aggiornamento delle tabelle", 29 + sum(14 * len(v) + 4 for _, v in righe))
         for data, nomi in righe:
             self.spazio(14)
             self.testo(40, self.y, data.strftime("%d/%m/%Y"), 9.5, BLU, GRASSETTO)

@@ -37,7 +37,7 @@ mariapensioni-finestra = "mariapensioni.finestra:main"  # senza il terminale ner
 where = ["src"]
 
 [tool.setuptools.package-data]
-mariapensioni = ["dati/*.toml"]
+mariapensioni = ["dati/*.toml", "dati/*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
