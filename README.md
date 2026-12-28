@@ -49,7 +49,7 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   condizioni del **computo** (DM 282/1996) e, se ci sono, rifà tutto il calcolo con il
   computo, che apre anche le pensioni a 64 e 71 anni, per confrontarlo.
 - Nella versione 0.5, se il caso contiene periodi mensili `[[periodi]]`, verifica il diritto in cumulo e
-  totalizzazione per FPLD, artigiani, commercianti e Gestione Separata. Se ci sono diritto e decorrenza,
+  totalizzazione, o nella gestione autonoma, per FPLD, artigiani, commercianti e Gestione Separata. Se ci sono diritto e decorrenza,
   mostra il sistema e la quota annua di ogni gestione, il totale lordo annuo e il mensile su 13 rate.
   In totalizzazione la quota di ogni gestione è tutta contributiva, anche per gli anni prima del 1996
   ([art. 4 D.Lgs. 42/2006](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2006-02-02;42~art4),
@@ -187,8 +187,21 @@ con quelli di un'altra (art. 1, c. 245, L. 228/2012;
   sono retributive fino al 2011.
 - I 15 anni al 31/12/1992, che decidono la media della quota B, si contano nella singola gestione. **Per il cumulo è dedotto**
   dal c. 245: quando incide, un avviso chiede di confermare con l'INPS.
-- Con lavoro dipendente e autonomo esiste anche la pensione nella gestione autonoma (art. 16 L. 233/1990): il
-  programma lo ricorda ma non la calcola.
+
+I requisiti sono quelli dell'anno in cui si maturano, anche per la totalizzazione: 2026, 2027 e 2028
+(circolare INPS 28/2026, Allegato 2). Dopo il 2028 il programma usa gli ultimi disponibili e lo segnala.
+
+### Pensione nella gestione di artigiani o commercianti
+
+Chi ha solo lavoro dipendente e autonomo, **senza Gestione Separata**, di regola non chiede il cumulo: la legge somma i
+periodi e la pensione è liquidata nell'ultima gestione autonoma (artt. 20 e 21 L. 613/1966, art. 16 L. 233/1990;
+[messaggio INPS 1867/2020](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Messaggi/Messaggio+numero+1867+del+05-05-2020.htm)).
+In questo caso il programma mostra «Pensione di vecchiaia (o anticipata) nella gestione artigiani (o commercianti)» al posto del
+cumulo, nel JSON con i codici `autonoma_vecchiaia` e `autonoma_anticipata`. Requisiti e quote sono gli stessi del cumulo.
+
+- Se i soli contributi da dipendente danno già diritto, di regola si liquida la pensione da dipendente: un avviso lo dice.
+- **Da confermare con l'INPS**: se per l'anticipata servono anche 35 anni al netto di malattia e disoccupazione, e se si può
+  scegliere comunque il cumulo. Quando i 35 anni incidono, un avviso lo segnala.
 
 In totalizzazione gli anni di artigiani e commercianti prima del 1996 si valutano con le loro aliquote: 12% fino al 1990,
 poi fino al 15% del 1994 e 1995 ([circolare INPS 181/2001, § 2.1 e allegati 9 e 12](https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Circolari/Circolare+numero+181+del+11-10-2001.htm)).
@@ -233,7 +246,8 @@ Per la sola «Disoccupazione» FPLD senza importo fino al 2012 si stima la media
 La tredicesima può alzare la stima. Con il dato INPS correggere l'imponibile annuo nel TOML.
 
 Nel JSON completo consultare `esiti_cumulo`, nella sintesi `esiti_cumulo_totalizzazione`.
-Gli esiti di cumulo con diritto e decorrenza contengono `importo` oppure `motivo_senza_importo`.
+Lo stato è `diritto_maturato` se la data è già passata, `diritto_maturabile` se è futura.
+Gli esiti con diritto e decorrenza contengono `importo` oppure `motivo_senza_importo`.
 
 ### Prospetto PDF su Windows e Linux
 

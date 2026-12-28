@@ -93,8 +93,9 @@ def _scrivi_esiti(a, esiti, r: Risultato, dettaglio: bool) -> None:
 
 
 def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
-    a("CUMULO E TOTALIZZAZIONE" if any(e.importo for e in r.esiti_cumulo)
-      else "CUMULO E TOTALIZZAZIONE (solo diritto, senza importi)")
+    titolo = ("GESTIONE AUTONOMA" if any(e.codice.startswith("autonoma") for e in r.esiti_cumulo)
+              else "CUMULO") + " E TOTALIZZAZIONE"
+    a(titolo if any(e.importo for e in r.esiti_cumulo) else f"{titolo} (solo diritto, senza importi)")
     for e in r.esiti_cumulo:
         stato = e.stato.replace("all_ente", "all'ente").replace("_", " ").upper()
         a(f"  {e.nome} — {stato}")
@@ -115,8 +116,9 @@ def _scrivi_esiti_cumulo(a, r: Risultato) -> None:
             for q in i.quote:
                 sistema = "retributivo fino al 2011, poi contributivo" if q.sistema == "retributivo" else q.sistema
                 a(f"    Quota {q.nome} ({sistema}) — {formatta_euro(q.annua)} lordi annui")
-            istituto = "totalizzazione" if e.codice.startswith("totalizzazione") else "cumulo"
-            a(f"    Totale lordo in {istituto} — {formatta_euro(i.lordo_annuo)} annui, "
+            dove = {"totalizzazione": "in totalizzazione", "autonoma": "nella gestione autonoma"}.get(
+                e.codice.split("_")[0], "in cumulo")
+            a(f"    Totale lordo {dove} — {formatta_euro(i.lordo_annuo)} annui, "
               f"{formatta_euro(i.lordo_mensile_13)} mensili su 13 mensilità")
             for avviso in i.avvisi:
                 a(f"    - {avviso}")

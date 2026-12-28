@@ -210,8 +210,9 @@ def _in_totalizzazione(p: PosizioneInCumulo, decorrenza: date, normativa: Normat
     return contributivo
 
 
-def _avvisi_autonomi(posizioni: dict[str, PosizioneInCumulo], avvisi: Avvisi, totalizzazione: bool) -> None:
+def _avvisi_autonomi(posizioni: dict[str, PosizioneInCumulo], avvisi: Avvisi, istituto: str) -> None:
     """Punti da confermare quando ci sono artigiani o commercianti."""
+    totalizzazione = istituto == "totalizzazione"
     retributive = [p for g, p in posizioni.items() if g != "GS"]
     totali_1995 = retributive[0].settimane_al_1995_totali
     # I mesi interi e le settimane possono differire di poco: vicino alla soglia serve l'ECOCERT.
@@ -219,7 +220,8 @@ def _avvisi_autonomi(posizioni: dict[str, PosizioneInCumulo], avvisi: Avvisi, to
     if con_sistema_proprio and len(retributive) > 1 and abs(totali_1995 - SETTIMANE_18_ANNI) <= SETTIMANE_ANNO / 6:
         avvisi.aggiungi(f"Al 31/12/1995 risultano {totali_1995:.0f} settimane in tutte le gestioni, vicino alle "
                         f"{SETTIMANE_18_ANNI} che decidono il sistema di calcolo: controllare l'ECOCERT.")
-    if con_sistema_proprio and len(retributive) > 1 and sum(p.settimane_al_1992 for p in retributive) >= SETTIMANE_15_ANNI and any(
+    # Per la pensione nella gestione autonoma la circolare 50/1993 è esplicita: nessun avviso.
+    if istituto != "autonoma" and con_sistema_proprio and len(retributive) > 1 and sum(p.settimane_al_1992 for p in retributive) >= SETTIMANE_15_ANNI and any(
         0 < p.settimane_al_1992 < SETTIMANE_15_ANNI for p in retributive
     ):
         avvisi.aggiungi("Quota B: i 15 anni al 31/12/1992 sono contati in ogni gestione da sola (circ. INPS 50/1993, "
@@ -227,8 +229,9 @@ def _avvisi_autonomi(posizioni: dict[str, PosizioneInCumulo], avvisi: Avvisi, to
                                           "Per il cumulo è dedotto dall'art. 1, c. 245, L. 228/2012")
                         + ": confermare con l'INPS.")
     if "FPLD" in posizioni:
-        avvisi.aggiungi("Con lavoro dipendente e autonomo verificare anche la pensione nella gestione autonoma "
-                        "(art. 16 L. 233/1990), qui non calcolata.")
+        if istituto == "cumulo":  # qui c'è anche la Gestione Separata
+            avvisi.aggiungi("Con lavoro dipendente e autonomo verificare anche la pensione nella gestione autonoma "
+                            "(art. 16 L. 233/1990), senza la Gestione Separata: qui non calcolata.")
         if totalizzazione:
             avvisi.aggiungi("Totalizzazione: per la pensione autonoma si contano i soli contributi della singola gestione "
                             "(circ. INPS 69/2006, § 9.1), senza sommare lavoro dipendente e autonomo: confermare con l'INPS.")
@@ -249,9 +252,11 @@ def _quota(p: PosizioneInCumulo, decorrenza: date, normativa: Normativa, ipotesi
 
 def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, set[int]],
                     decorrenza: date, normativa: Normativa, ipotesi: Ipotesi,
-                    *, totalizzazione: bool = False) -> ImportoCumulo:
+                    *, istituto: str = "cumulo") -> ImportoCumulo:
     """Quote annue e totale. `mesi`: mesi di ogni gestione presente (anno x 12 + mese - 1)."""
-    istituto = "totalizzazione" if totalizzazione else "cumulo"
+    # istituto: "cumulo", "autonoma" (pensione nella gestione autonoma, stesse quote) o "totalizzazione".
+    totalizzazione = istituto == "totalizzazione"
+    dove = "nella gestione autonoma" if istituto == "autonoma" else f"in {istituto}"
     if caso.contributivo_integrale:
         raise ValueError("Verificare l'opzione contributiva o il computo già indicato.")
     if any(p.al >= decorrenza or p.dal < caso.data_nascita for p in caso.periodi):
@@ -270,14 +275,14 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     avvisi = Avvisi()
     avvisi.aggiungi("Stima su periodi mensili. L'integrazione al minimo non è inclusa.")
     if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
-        avvisi.aggiungi(f"La stima in {istituto} usa solo i contributi già presenti. Esclusi i versamenti futuri.")
+        avvisi.aggiungi(f"La stima {dove} usa solo i contributi già presenti. Esclusi i versamenti futuri.")
     if totalizzazione:
         if ipotesi.data_elaborazione.year != decorrenza.year:
             avvisi.aggiungi("Totalizzazione: rivalutazione fino al 31/12 prima della decorrenza (art. 2, c. 2, D.Lgs. "
                             "180/1997). L'art. 4 del D.Lgs. 42/2006 indica la domanda: confermare con l'INPS.")
         posizioni = {g: _in_totalizzazione(p, decorrenza, normativa, ipotesi, avvisi) for g, p in posizioni.items()}
     if any(g in posizioni for g in AUTONOMI):
-        _avvisi_autonomi(posizioni, avvisi, totalizzazione)
+        _avvisi_autonomi(posizioni, avvisi, istituto)
     # Con più quote retributive l'avviso sulla quota B deve dire di quale gestione parla.
     con_quota_b = [g for g, p in posizioni.items() if p.sistema != "contributivo"]
     quote, dettaglio = [], []

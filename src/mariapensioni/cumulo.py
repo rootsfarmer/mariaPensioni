@@ -17,7 +17,7 @@ from datetime import date
 from .date_utils import aggiungi_mesi, primo_del_mese_successivo
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import Caso, Ipotesi, PeriodoAssicurativo
-from .importi_cumulo import ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
+from .importi_cumulo import AUTONOMI, ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
 from .normativa import Durata, Normativa
 
 # Gestioni del cumulo, con il nome esteso per le note. L'ordine è quello di lettura.
@@ -221,6 +221,41 @@ def _esito(
     )
 
 
+def _periodi_requisiti(regole: dict, codice: str) -> list[dict]:
+    """Requisiti anno per anno. La pensione nella gestione autonoma usa quelli del cumulo."""
+    return regole[regole[codice].get("requisiti_di", codice)]["periodi"]
+
+
+def _maturazione(periodi: list[dict], mesi: set[int], caso: Caso, domanda: date,
+                 fine_netti: date | None = None) -> tuple[date | None, dict]:
+    """Prima data in cui si hanno i requisiti in vigore a quella data, come in diritto.maturazione.
+
+    Chi li raggiunge entro il 31/12 conserva quelli dell'anno. Gli altri passano ai successivi, più alti.
+    fine_netti: quando si raggiungono i 35 anni netti, se servono: valgono anche loro per l'anno.
+    Se i contributi non bastano si indica il requisito in vigore alla domanda.
+    """
+    for i, periodo in enumerate(periodi):
+        data = _data_maturazione(mesi, _mesi_requisito(periodo["contributi"], caso.sesso))
+        if data is None:
+            alla_domanda = [p for p in periodi if p["dal"] <= domanda]
+            return None, max([periodo, *alla_domanda], key=lambda p: p["dal"])
+        if eta := _mesi_requisito(periodo["eta"]):
+            data = max(data, aggiungi_mesi(caso.data_nascita, eta))
+        data = max(data, fine_netti or data)
+        if i + 1 == len(periodi) or data < periodi[i + 1]["dal"]:
+            return data, periodo
+
+
+def _nomi_gestione_autonoma(periodi: list[PeriodoAssicurativo]) -> str:
+    """Ultima gestione autonoma: è quella che liquida (art. 21 L. 613/1966). Se finiscono insieme, tutte e due."""
+    fine = {}
+    for p in periodi:
+        g = _normalizza_gestione(p.gestione)
+        if g in AUTONOMI:
+            fine[g] = max(p.al, fine.get(g, p.al))
+    return " o ".join(NOMI_GESTIONI[g] for g in AUTONOMI if fine.get(g) == max(fine.values()))
+
+
 def _esiti_da_verificare(
     regole: dict,
     periodi: list[PeriodoAssicurativo],
@@ -230,8 +265,10 @@ def _esiti_da_verificare(
     tutti, mesi_netti, sovrapposti = _insiemi_mesi(periodi)
     esiti = []
     for codice, regola in regole.items():
+        if codice.startswith("autonoma_"):
+            continue  # con dati da correggere basta la riga del cumulo, che ha gli stessi requisiti
         utili = mesi_netti if codice == "totalizzazione_anzianita" else tutti
-        soglia = _mesi_requisito(regola.get("contributi"), sesso)
+        soglia = _mesi_requisito(_periodi_requisiti(regole, codice)[0]["contributi"], sesso)
         esiti.append(_esito(regola, codice, None, "da_verificare", len(utili), soglia,
                             sovrapposti, nota))
     regola_ricongiunzione = {
@@ -250,7 +287,7 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
     esiti = _diritto(caso, normativa, domanda)
     ipotesi = ipotesi or Ipotesi(data_elaborazione=domanda)
     for indice, esito in enumerate(esiti):
-        if not (esito.codice.startswith(("cumulo_", "totalizzazione_")) and esito.diritto and esito.decorrenza):
+        if not (esito.codice.startswith(("cumulo_", "autonoma_", "totalizzazione_")) and esito.diritto and esito.decorrenza):
             continue
         try:
             periodi = {g: [p for p in caso.periodi if _normalizza_gestione(p.gestione) == g]
@@ -268,7 +305,7 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
                 raise ValueError("Retribuzioni di una gestione non calcolata dal programma.")
             importo = calcola_importo(caso, righe, {g: m[0] for g, m in mesi.items()},
                                       esito.decorrenza, normativa, ipotesi,
-                                      totalizzazione=esito.codice.startswith("totalizzazione_"))
+                                      istituto=esito.codice.split("_")[0])
         except ValueError as errore:
             esiti[indice] = replace(esito, motivo_senza_importo=str(errore))
         else:
@@ -277,17 +314,16 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
 
 
 def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumulo]:
-    """Calcola il solo diritto 2026 se il caso contiene periodi espliciti.
+    """Calcola il solo diritto se il caso contiene periodi espliciti.
 
-    Per le finestre, la domanda è la data di elaborazione del caso. La maturazione
-    dopo il 2026 è sospesa perché i requisiti successivi non sono in questa tabella.
+    Per le finestre, la domanda è la data di elaborazione del caso. I requisiti sono quelli
+    dell'anno in cui si maturano; dopo l'ultimo anno in tabella si usano gli ultimi, con un avviso.
     """
     periodi = caso.periodi
     if not periodi:
         return []
 
     regole = normativa.regole_cumulo["prestazioni"]
-    anno_regole = int(normativa.regole_cumulo["anno_regole"])
     taglio_ricongiunzione = normativa.regole_cumulo["ricongiunzione_taglio"]
     if any(periodo.al > caso.data_riferimento for periodo in periodi):
         return _esiti_da_verificare(
@@ -328,12 +364,27 @@ def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumul
             caso.sesso,
         )
 
+    # Solo lavoro dipendente e autonomo: al posto del cumulo c'è la pensione nella gestione autonoma.
+    # Con la Gestione Separata resta il cumulo.
+    solo_autonoma = "GS" not in gestioni_presenti
     esiti: list[EsitoCumulo] = []
     for codice, regola in regole.items():
+        if codice.startswith("cumulo_" if solo_autonoma else "autonoma_"):
+            continue
+        if solo_autonoma:
+            regola = {**regola, "nome": regola["nome"].format(gestione=_nomi_gestione_autonoma(periodi))}
+        if "FPLD" in gestioni_presenti and "solo_con_fpld" in regola:
+            regola = {**regola, "note": [*regola.get("note", []), regola["solo_con_fpld"]]}
         mesi_utili = mesi_netti if codice == "totalizzazione_anzianita" else tutti
-        soglia = _mesi_requisito(regola.get("contributi"), caso.sesso)
-        eta_mesi = _mesi_requisito(regola.get("eta"))
+        requisiti = _periodi_requisiti(regole, codice)
+        maturazione, periodo = _maturazione(requisiti, mesi_utili, caso, domanda)
+        soglia = _mesi_requisito(periodo["contributi"], caso.sesso)
 
+        if caso.pensione_diretta and codice.startswith("autonoma"):
+            esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia, sovrapposti,
+                                "C'è già una pensione diretta: verificare con l'INPS il supplemento "
+                                "(art. 7 L. 155/1981) o la pensione con i soli contributi autonomi."))
+            continue
         if (caso.pensione_diretta and codice.startswith(("cumulo", "totalizzazione"))):
             esiti.append(_esito(regola, codice, None, "escluso", len(mesi_utili), soglia,
                                 sovrapposti, "La pensione diretta/AOI in una gestione interessata preclude l'uso di questo istituto."))
@@ -353,39 +404,58 @@ def _diritto(caso: Caso, normativa: Normativa, domanda: date) -> list[EsitoCumul
                                 sovrapposti, "Domanda anteriore al 03/03/2006: verificare la disciplina applicabile con l'ente."))
             continue
 
-        maturazione_contributi = _data_maturazione(mesi_utili, soglia)
-        if maturazione_contributi is None:
+        if maturazione is None:
             esiti.append(_esito(regola, codice, False, "requisito_contributivo_mancante",
                                 len(mesi_utili), soglia, sovrapposti,
                                 "I mesi utili distinti non raggiungono il requisito."))
             continue
 
-        # Anticipata in cumulo con contributi nel FPLD: servono anche 35 anni netti, in tutte le gestioni.
+        note = [f"Diritto verificato nel perimetro {_elenco_nomi(gestioni_presenti)}."]
+        # Anticipata con contributi nel FPLD: servono anche 35 anni netti, in tutte le gestioni.
+        # Per la gestione autonoma manca un testo espresso: se incidono, l'esito resta da confermare.
         netti_richiesti = _mesi_requisito(regola.get("contributi_netti"))
         if netti_richiesti and "FPLD" in gestioni_presenti:
             maturazione_netti = _data_maturazione(mesi_netti, netti_richiesti)
+            if maturazione_netti is None and codice.startswith("autonoma"):
+                esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_netti), netti_richiesti, sovrapposti,
+                                    f"Al netto di malattia e disoccupazione i mesi sono {len(mesi_netti)} su "
+                                    f"{netti_richiesti}: chiedere all'INPS se i 35 anni netti servono anche in questa gestione."))
+                continue
             if maturazione_netti is None:
                 esiti.append(_esito(regola, codice, False, "requisito_35_anni_mancante",
                                     len(mesi_netti), netti_richiesti, sovrapposti,
                                     f"Mesi totali {len(tutti)}, ma al netto di malattia e disoccupazione "
                                     f"sono {len(mesi_netti)} su {netti_richiesti}."))
                 continue
-            maturazione_contributi = max(maturazione_contributi, maturazione_netti)
+            senza_netti = maturazione
+            maturazione, periodo = _maturazione(requisiti, mesi_utili, caso, domanda, maturazione_netti)
+            soglia = _mesi_requisito(periodo["contributi"], caso.sesso)
+            if maturazione is None:
+                esiti.append(_esito(regola, codice, False, "requisito_contributivo_mancante",
+                                    len(mesi_utili), soglia, sovrapposti,
+                                    "I 35 anni netti arrivano dopo l'aumento dei requisiti: i mesi non bastano più."))
+                continue
+            if maturazione > senza_netti and codice.startswith("autonoma"):
+                note.append("La data dipende dai 35 anni al netto di malattia e disoccupazione: "
+                            "chiedere all'INPS se servono anche in questa gestione.")
 
-        maturazione_eta = None
-        if eta_mesi is not None:
-            maturazione_eta = aggiungi_mesi(caso.data_nascita, eta_mesi)
-        maturazione = max(maturazione_contributi, maturazione_eta) if maturazione_eta else maturazione_contributi
-        if maturazione > date(anno_regole, 12, 31):
-            esiti.append(_esito(regola, codice, None, "da_verificare", len(mesi_utili), soglia,
-                                sovrapposti,
-                                f"La maturazione cade dopo il 31/12/{anno_regole}: i requisiti successivi non sono disponibili."))
-            continue
+        if maturazione > normativa.requisiti_definiti_fino_al:
+            note.append(f"Requisiti successivi al {normativa.requisiti_definiti_fino_al:%d/%m/%Y} non ancora stabiliti: "
+                        "si usano gli ultimi disponibili, la data può spostarsi.")
+        if codice.startswith("autonoma") and "FPLD" in gestioni_presenti:
+            mesi_fpld, netti_fpld, _ = _insiemi_mesi([p for p in periodi if _normalizza_gestione(p.gestione) == "FPLD"])
+            fine_netti = _data_maturazione(netti_fpld, netti_richiesti) if netti_richiesti else None
+            solo_fpld, _ = _maturazione(requisiti, mesi_fpld, caso, domanda, fine_netti)
+            if solo_fpld and solo_fpld <= max(maturazione, domanda) and (fine_netti or not netti_richiesti):
+                note.append("I soli contributi da dipendente danno già diritto: di regola si liquida la pensione da "
+                            "dipendente. Questa va chiesta espressamente prima della liquidazione (msg. INPS 7145/2015).")
 
         decorrenza = _data_decorrenza(maturazione, domanda, int(regola.get("finestra_mesi", 0)))
-        esiti.append(_esito(regola, codice, True, "diritto_maturato", len(mesi_utili), soglia,
-                            sovrapposti, f"Diritto verificato nel perimetro {_elenco_nomi(gestioni_presenti)}.",
-                            maturazione, decorrenza))
+        # Come per le pensioni ordinarie: una data futura non è un diritto già maturato.
+        stato = "diritto_maturato" if maturazione <= domanda else "diritto_maturabile"
+        esito = _esito(regola, codice, True, stato, len(mesi_utili), soglia,
+                       sovrapposti, "", maturazione, decorrenza)
+        esiti.append(replace(esito, note=(*esito.note, *note)))
 
     regola_ricongiunzione = {
         "nome": "Ricongiunzione",

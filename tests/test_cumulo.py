@@ -1,5 +1,6 @@
 """Casi inventati per il diritto in cumulo e totalizzazione; nessun importo pensionistico."""
 
+from dataclasses import replace
 from datetime import date
 import json
 
@@ -48,11 +49,10 @@ def risultato(codice, periodi, **opzioni):
     return next(e for e in esiti if e.codice == codice)
 
 
-def test_tabella_2026_caricata_da_toml():
+def test_tabella_caricata_da_toml():
     n = Normativa()
-    assert n.regole_cumulo["anno_regole"] == 2026
     assert n.regole_cumulo["prestazioni"]["cumulo_anticipata"]["finestra_mesi"] == 3
-    assert n.aggiornamenti["cumulo e totalizzazione"] == date(2026, 12, 18)
+    assert n.aggiornamenti["cumulo e totalizzazione"] == date(2026, 12, 28)
 
 
 @pytest.mark.parametrize("codice,periodi,nascita,maturazione,decorrenza", [
@@ -91,14 +91,55 @@ def test_nato_il_29_febbraio():
     assert (e.data_maturazione, e.decorrenza) == (date(2026, 2, 28), date(2027, 9, 1))
 
 
-def test_maturazione_dopo_il_2026_si_ferma():
-    e = risultato(
-        "cumulo_vecchiaia",
-        [p("FPLD", "1990-01-01", "2005-12-31"), p("GS", "2006-01-01", "2015-12-31")],
-        nascita=date(1960, 1, 10),
-    )
-    assert (e.diritto, e.stato, e.decorrenza) == (None, "da_verificare", None)
-    assert "dopo il 31/12/2026" in " ".join(e.note)
+# Circolare INPS 28/2026, Allegato 2. Le date sono contate a mano dalla nascita.
+@pytest.mark.parametrize("codice,nascita,maturazione,decorrenza", [
+    ("cumulo_vecchiaia", date(1959, 12, 31), date(2026, 12, 31), date(2027, 1, 1)),  # ultimo giorno con 67 anni
+    ("cumulo_vecchiaia", date(1960, 1, 10), date(2027, 2, 10), date(2027, 3, 1)),    # 67 anni e 1 mese
+    ("cumulo_vecchiaia", date(1960, 12, 10), date(2028, 3, 10), date(2028, 4, 1)),   # 67 e 1 cadrebbe nel 2028: 67 e 3
+    ("totalizzazione_vecchiaia", date(1961, 3, 10), date(2027, 4, 10), date(2028, 11, 1)),
+    ("totalizzazione_vecchiaia", date(1962, 3, 10), date(2028, 6, 10), date(2030, 1, 1)),
+])
+def test_eta_2027_e_2028(codice, nascita, maturazione, decorrenza):
+    periodi = [p("FPLD", "1990-01-01", "2005-12-31"), p("GS", "2006-01-01", "2015-12-31")]
+    e = risultato(codice, periodi, nascita=nascita)
+    assert (e.stato, e.data_maturazione, e.decorrenza) == ("diritto_maturabile", maturazione, decorrenza)
+    assert "non ancora stabiliti" not in " ".join(e.note)
+
+
+def test_dopo_il_2028_ultimi_requisiti_con_avviso():
+    periodi = [p("FPLD", "1990-01-01", "2005-12-31"), p("GS", "2006-01-01", "2015-12-31")]
+    e = risultato("cumulo_vecchiaia", periodi, nascita=date(1963, 1, 10))
+    assert (e.stato, e.diritto, e.data_maturazione) == ("diritto_maturabile", True, date(2030, 4, 10))
+    assert "31/12/2028 non ancora stabiliti" in " ".join(e.note)
+
+
+@pytest.mark.parametrize("codice,sesso,mesi_2026", [
+    ("cumulo_anticipata", "F", 41 * 12 + 10), ("cumulo_anticipata", "M", 42 * 12 + 10),
+    ("totalizzazione_anzianita", "F", 41 * 12),
+])
+def test_contributi_a_cavallo_degli_anni(codice, sesso, mesi_2026):
+    """Chi arriva a dicembre conserva il requisito; dopo serve un mese in più, tre nel 2028."""
+    def con_fine(fine, mesi):
+        primo = fine.year * 12 + fine.month - mesi
+        inizio = date(primo // 12, primo % 12 + 1, 1)
+        periodi = [PeriodoAssicurativo("FPLD", inizio, date(2009, 12, 31)),
+                   PeriodoAssicurativo("GS", date(2010, 1, 1), fine)]
+        c = caso(periodi, sesso=sesso, data_riferimento=fine)
+        return next(e for e in valuta_cumulo(c, Normativa(), fine) if e.codice == codice)
+
+    for fine, in_piu in ((date(2026, 12, 31), 0), (date(2027, 2, 28), 1), (date(2027, 12, 31), 1), (date(2028, 3, 31), 3)):
+        giusto = con_fine(fine, mesi_2026 + in_piu)
+        assert (giusto.stato, giusto.data_maturazione) == ("diritto_maturato", fine)
+        assert giusto.mesi_richiesti == mesi_2026 + in_piu
+        corto = con_fine(fine, mesi_2026 + in_piu - 1)
+        assert (corto.stato, corto.mesi_richiesti) == ("requisito_contributivo_mancante", mesi_2026 + in_piu)
+
+
+def test_nota_sui_35_anni_solo_con_lavoro_dipendente():
+    periodi = [p("ART", "1983-01-01", "2010-12-31"), p("GS", "2011-01-01", "2025-12-31")]
+    c = replace(caso(periodi), gestione="ART")
+    e = next(x for x in valuta_cumulo(c, Normativa(), ELABORAZIONE) if x.codice == "cumulo_anticipata")
+    assert e.diritto and "FPLD" not in " ".join(e.note)
 
 
 def test_periodo_successivo_all_estratto_si_ferma():

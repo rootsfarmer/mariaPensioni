@@ -64,8 +64,9 @@ def caso(*carriere, principale="FPLD", **altro):
                 periodi=periodi, retribuzioni=righe, **altro)
 
 
-def esito(c, codice="cumulo_vecchiaia"):
-    return next(e for e in valuta_cumulo(c, Normativa(), DOMANDA) if e.codice == codice)
+def esito(c, tipo="vecchiaia"):
+    """Con la Gestione Separata è un cumulo, senza è la pensione nella gestione autonoma: le quote sono le stesse."""
+    return next(e for e in valuta_cumulo(c, Normativa(), DOMANDA) if e.codice in (tipo, "cumulo_" + tipo, "autonoma_" + tipo))
 
 
 def quote(c):
@@ -172,15 +173,19 @@ def test_trentacinque_anni_netti_solo_con_lavoro_dipendente():
         c = caso(("ART", 1980, 2010, 10000), (gestione, 2011, 2022, 10000), principale="ART")
         c.periodi[1:] = [PeriodoAssicurativo(gestione, date(2011, 1, 1), date(2013, 12, 31)),
                          PeriodoAssicurativo(gestione, date(2014, 1, 1), date(2022, 12, 31), "malattia")]
-        return esito(c, "cumulo_anticipata").stato
+        return esito(c, "anticipata")
 
-    assert con("FPLD") == "requisito_35_anni_mancante"
-    assert con("COM") == "diritto_maturato"
+    # Nella gestione autonoma nessun testo lo dice: non si nega il diritto, si chiede conferma.
+    assert con("FPLD").stato == "da_verificare" and "35 anni netti" in " ".join(con("FPLD").note)
+    assert con("COM").stato == "diritto_maturato"
 
 
 def test_avvisi_sui_punti_da_confermare():
     # 10 anni e 10 anni al 1992: insieme oltre 15, da soli no.
-    avvisi = " ".join(esito(caso(("FPLD", 1973, 1982, 9000), ("ART", 1983, 1995, 10000))).importo.avvisi)
+    # Nel cumulo la regola è dedotta e si avvisa; nella gestione autonoma è scritta (circ. INPS 50/1993).
+    carriera = (("FPLD", 1973, 1982, 9000), ("ART", 1983, 1995, 10000))
+    assert "15 anni al 31/12/1992" not in " ".join(esito(caso(*carriera)).importo.avvisi)
+    avvisi = " ".join(esito(caso(*carriera, ("GS", 2005, 2006, 9000))).importo.avvisi)
     assert "15 anni al 31/12/1992" in avvisi and "art. 16 L. 233/1990" in avvisi
     assert "controllare l'ECOCERT" not in avvisi
     # 18 anni esatti al 1995: siamo sulla soglia.
@@ -255,7 +260,7 @@ def test_estratto_con_tre_gestioni(estratto, tmp_path):
     assert [r.anno for r in artigiano] == list(range(2003, 2012))
     assert {(r.imponibile, r.settimane) for r in artigiano} == {(8000, 52)}
     assert "anni_incompleti_autonomi" not in dati["assistito"]
-    e = next(x for x in valuta_cumulo(c, Normativa(), date(2026, 4, 1)) if x.codice == "cumulo_vecchiaia")
+    e = next(x for x in valuta_cumulo(c, Normativa(), date(2026, 4, 1)) if x.codice == "autonoma_vecchiaia")
     assert e.importo and [q.gestione for q in e.importo.quote] == ["FPLD", "ART"]
     # Il file del caso scritto e riletto dà lo stesso risultato.
     file = tmp_path / "caso.toml"

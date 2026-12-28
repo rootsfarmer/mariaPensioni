@@ -104,7 +104,7 @@ def gestioni_escluse(r: Risultato) -> str:
     if not altre or not stimate or r.caso.computo_gs or any(e.importo for e in r.esiti_cumulo):
         return ""
     return (f" La stima {r.caso.gestione} non comprende le quote di {', '.join(altre)}. "
-            "Con il cumulo l'importo può essere più alto: verificare prima della domanda.")
+            "Sommando le gestioni l'importo può essere più alto: verificare prima della domanda.")
 
 
 def avvertenza_opzioni(voci, r: Risultato):

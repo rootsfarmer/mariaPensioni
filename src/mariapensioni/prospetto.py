@@ -232,7 +232,7 @@ class Prospetto:
             self.paragrafo("Nessuna decorrenza disponibile. Verificare i requisiti e gli avvisi seguenti.")
         if r.esiti_cumulo:
             e = r.esiti_cumulo[0]
-            self.paragrafo(f"Periodi distinti in cumulo: {e.mesi_utili} mesi. Mesi sovrapposti: {e.mesi_sovrapposti}.")
+            self.paragrafo(f"Periodi distinti di tutte le gestioni: {e.mesi_utili} mesi. Mesi sovrapposti: {e.mesi_sovrapposti}.")
             periodi = r.caso.periodi
             if len(periodi) == 2 and not e.mesi_sovrapposti:
                 # La barra rappresenta i mesi di calendario dei due intervalli.

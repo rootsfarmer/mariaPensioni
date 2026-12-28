@@ -1,14 +1,13 @@
-# Requisiti 2026 per il diritto in cumulo e totalizzazione.
+# Requisiti per il diritto in cumulo, in totalizzazione e nella gestione degli autonomi.
 # Non contiene importi. Vale per FPLD, artigiani, commercianti e Gestione Separata.
-aggiornato = 2026-12-18
-anno_regole = 2026
+# Ogni prestazione ha i suoi periodi: valgono i requisiti in vigore quando si maturano.
+# 2027 e 2028: circolare INPS 28 del 16/03/2026, Allegato 2. Dal 2029 si usano gli ultimi, con un avviso.
+aggiornato = 2026-12-28
 ricongiunzione_taglio = 2006-03-03
 
 [prestazioni.cumulo_vecchiaia]
 nome = "Cumulo - pensione di vecchiaia"
 norma = "art. 1, commi 239-240, L. 228/2012; art. 24, comma 6, DL 201/2011"
-eta = "67a"
-contributi = "20a"
 finestra_mesi = 0
 fonti = [
   "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-di-vecchiaia.html",
@@ -16,11 +15,24 @@ fonti = [
 ]
 note = ["La decorrenza è dal primo giorno del mese successivo alla maturazione o, se successiva, alla domanda."]
 
+[[prestazioni.cumulo_vecchiaia.periodi]]
+dal = 2026-01-01
+eta = "67a"
+contributi = "20a"
+
+[[prestazioni.cumulo_vecchiaia.periodi]]
+dal = 2027-01-01
+eta = "67a1m"
+contributi = "20a"
+
+[[prestazioni.cumulo_vecchiaia.periodi]]
+dal = 2028-01-01
+eta = "67a3m"
+contributi = "20a"
+
 [prestazioni.cumulo_anticipata]
 nome = "Cumulo - pensione anticipata"
 norma = "art. 1, commi 239-240, L. 228/2012; art. 24, comma 10, DL 201/2011"
-eta = ""
-contributi = { F = "41a10m", M = "42a10m" }
 # Se nel cumulo c'è il FPLD: 35 anni al netto di malattia e disoccupazione, contati su tutte le gestioni
 # (messaggio INPS 2053/2020, quesito 5; testo letto nella copia pubblicata da INCA CGIL).
 contributi_netti = "35a"
@@ -30,13 +42,56 @@ fonti = [
   "https://www.cgil.lombardia.it/wp-content/uploads/2021/07/2020_07_INCA_Chiarimenti-cumulo-a-Mess.-Hermes-INPS-n.-2053.pdf",
   "https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.cumulo-dei-periodi-assicurativi-legge-n-228-del-2012-e-smi-.html",
 ]
-note = ["Con contributi nel FPLD servono anche 35 anni al netto di malattia e disoccupazione, contati su tutte le gestioni del cumulo (msg. INPS 2053/2020)."]
+solo_con_fpld = "Con contributi nel FPLD servono anche 35 anni al netto di malattia e disoccupazione, contati su tutte le gestioni del cumulo (msg. INPS 2053/2020)."
+
+[[prestazioni.cumulo_anticipata.periodi]]
+dal = 2026-01-01
+eta = ""
+contributi = { F = "41a10m", M = "42a10m" }
+
+[[prestazioni.cumulo_anticipata.periodi]]
+dal = 2027-01-01
+eta = ""
+contributi = { F = "41a11m", M = "42a11m" }
+
+[[prestazioni.cumulo_anticipata.periodi]]
+dal = 2028-01-01
+eta = ""
+contributi = { F = "42a1m", M = "43a1m" }
+
+# Solo lavoro dipendente e autonomo, senza Gestione Separata: la legge somma i periodi e la pensione è liquidata
+# nella gestione degli artigiani o dei commercianti. Requisiti e quote sono gli stessi del cumulo.
+[prestazioni.autonoma_vecchiaia]
+nome = "Pensione di vecchiaia nella gestione {gestione}"
+norma = "artt. 20 e 21 L. 613/1966; art. 16 L. 233/1990; art. 24, comma 6, DL 201/2011"
+requisiti_di = "cumulo_vecchiaia"
+finestra_mesi = 0
+fonti = [
+  "https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Messaggi/Messaggio+numero+1867+del+05-05-2020.htm",
+]
+note = [
+  "I periodi si sommano e ogni gestione calcola la propria quota. Si liquida nell'ultima gestione autonoma.",
+  "Per chi ha solo queste gestioni le istruzioni INPS sul cumulo L. 228/2012 non concordano (msg. 1867/2020, circ. 60/2017): confermare con l'INPS.",
+]
+
+[prestazioni.autonoma_anticipata]
+nome = "Pensione anticipata nella gestione {gestione}"
+norma = "artt. 20 e 21 L. 613/1966; art. 16 L. 233/1990; art. 24, comma 10, DL 201/2011"
+requisiti_di = "cumulo_anticipata"
+finestra_mesi = 3
+# Non c'è un testo che estenda i 35 anni netti a questa pensione: si controllano e si avvisa quando incidono.
+contributi_netti = "35a"
+fonti = [
+  "https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Messaggi/Messaggio+numero+1867+del+05-05-2020.htm",
+]
+note = [
+  "I periodi si sommano e ogni gestione calcola la propria quota. Si liquida nell'ultima gestione autonoma.",
+  "Per chi ha solo queste gestioni le istruzioni INPS sul cumulo L. 228/2012 non concordano (msg. 1867/2020, circ. 60/2017): confermare con l'INPS.",
+]
 
 [prestazioni.totalizzazione_vecchiaia]
 nome = "Totalizzazione - pensione di vecchiaia"
 norma = "art. 1, comma 6, D.Lgs. 42/2006"
-eta = "66a"
-contributi = "20a"
 finestra_mesi = 18
 fonti = [
   "https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.49890.totalizzazione-dei-contributi.html",
@@ -44,14 +99,42 @@ fonti = [
 ]
 note = ["Decorrenza dopo la finestra mobile di 18 mesi; se la domanda è successiva, decorrenza dal mese seguente alla domanda."]
 
+[[prestazioni.totalizzazione_vecchiaia.periodi]]
+dal = 2026-01-01
+eta = "66a"
+contributi = "20a"
+
+[[prestazioni.totalizzazione_vecchiaia.periodi]]
+dal = 2027-01-01
+eta = "66a1m"
+contributi = "20a"
+
+[[prestazioni.totalizzazione_vecchiaia.periodi]]
+dal = 2028-01-01
+eta = "66a3m"
+contributi = "20a"
+
 [prestazioni.totalizzazione_anzianita]
 nome = "Totalizzazione - pensione di anzianità"
 norma = "art. 1, comma 6, D.Lgs. 42/2006"
-eta = ""
-contributi = "41a"
 finestra_mesi = 21
 fonti = [
   "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-di-anzianit-in-regime-di-totalizzazione-50304.pensione-di-anzianit-in-regime-di-totalizzazione.html",
   "https://www.inps.it/content/dam/inps-site/it/scorporati/circolari-e-messaggi/2006/05/Circolare_7174/Allegati/9500_Circolare-numero-69-del-9-5-2006.pdf#page=5",
 ]
 note = ["Per il requisito sono esclusi i periodi figurativi di disoccupazione e malattia.", "Decorrenza dopo la finestra mobile di 21 mesi; se la domanda è successiva, decorrenza dal mese seguente alla domanda."]
+
+[[prestazioni.totalizzazione_anzianita.periodi]]
+dal = 2026-01-01
+eta = ""
+contributi = "41a"
+
+[[prestazioni.totalizzazione_anzianita.periodi]]
+dal = 2027-01-01
+eta = ""
+contributi = "41a1m"
+
+[[prestazioni.totalizzazione_anzianita.periodi]]
+dal = 2028-01-01
+eta = ""
+contributi = "41a3m"
