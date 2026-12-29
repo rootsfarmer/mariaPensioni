@@ -113,3 +113,19 @@ def test_cumulo_tutto_contributivo_e_totalizzazione_restano_fuori():
     _, misto = in_cumulo(altri_redditi=0)
     for e in (contributivo["cumulo_vecchiaia"], misto["totalizzazione_vecchiaia"]):
         assert e.importo.integrato is None and any("non è inclusa" in a for a in e.importo.avvisi)
+
+
+def test_pensione_nella_gestione_autonoma():
+    from mariapensioni.manuale import Persona, Riga, caso_da_righe
+
+    def autonoma(dal, **redditi):
+        caso = caso_da_righe(Persona("F", date(1960, 1, 10), date(2026, 1, 1)), [
+            Riga(date(dal, 1, 1), date(2005, 12, 31), retribuzione=6000 * (2006 - dal)),
+            Riga(date(2006, 1, 1), date(2025, 12, 31), "ART", retribuzione=120_000)])
+        r = simula(caso, Ipotesi.da_percentuali(3, 1.5, date(2026, 6, 1), **redditi))
+        return next(e.importo for e in r.esiti_cumulo if e.codice == "autonoma_vecchiaia")
+
+    assert autonoma(1990).integrato == pytest.approx(611.85)
+    i = autonoma(1990, altri_redditi=15_000)
+    assert i.integrato == pytest.approx(i.lordo_mensile_13 + 908.10 / 13)  # 15.908,10 - 15.000
+    assert autonoma(1996, altri_redditi=0).integrato is None  # tutta contributiva

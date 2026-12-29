@@ -129,7 +129,8 @@ separato non scrivere `--redditi-coniuge`).
 - Senza redditi indicati il programma scrive solo «se spetta per reddito».
 - Con altri redditi propri il netto non viene mostrato: le imposte dipenderebbero dal totale.
 - Nel cumulo si calcola sul totale delle quote, se la pensione non è tutta contributiva (circ. INPS 140/2017, punto 5.2).
-- Restano fuori totalizzazione, pensione nella gestione autonoma, casse pubbliche, assegno di invalidità e maggiorazioni.
+- Vale anche per la pensione nella gestione degli autonomi (art. 16 L. 233/1990).
+- Restano fuori totalizzazione, casse pubbliche, assegno di invalidità e maggiorazioni.
 
 ### Il netto stimato
 
