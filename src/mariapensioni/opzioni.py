@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from . import __version__
-from .netto import Netto, calcola_netto, limiti_netto, spiega_netto
+from .netto import Netto
 from .simulazione import Risultato
 
 SOLO_DIRITTO = "Il programma verifica solo il diritto."
@@ -25,6 +25,7 @@ class Alternativa:
     annuo: float | None = None
     opzione: float | None = None
     integrato: float | None = None
+    redditi_noti: bool = False  # l'integrazione è calcolata sui redditi indicati
     da_verificare: bool = False
     avvisi: tuple[str, ...] = ()
 
@@ -84,6 +85,7 @@ def alternative(r):
                 e.nome, gruppo, e.decorrenza, e.data_maturazione, e.importo_mensile,
                 motivo_senza_importo(r, e), (e.calcolo,) if e.calcolo else (), tuple(quote),
                 opzione=e.importo_opzione, integrato=e.importo_integrato,
+                redditi_noti=r.ipotesi.redditi is not None,
                 da_verificare=bool(r.anni_fpld_da_verificare and not computo)))
     return sorted(voci, key=lambda a: a.decorrenza)
 
@@ -95,11 +97,12 @@ def righe_opzioni(voci):
         if voce.opzione is not None:
             yield voce, voce.gruppo + " • Opzione contributiva", voce.opzione
         if voce.integrato is not None:
-            yield voce, "Con integrazione se spettante per reddito", voce.integrato
+            yield voce, ("Con integrazione al minimo" if voce.redditi_noti else
+                         "Con integrazione se spettante per reddito"), voce.integrato
 
 
-def netto_di(r: Risultato, voce: Alternativa, mensile: float) -> Netto:
-    return calcola_netto(voce.lordo_annuo(mensile), r.ipotesi.residenza)
+def netto_di(r: Risultato, voce: Alternativa, mensile: float) -> Netto | None:
+    return r.ipotesi.netto(voce.lordo_annuo(mensile))
 
 
 def gestioni_escluse(r: Risultato) -> str:
@@ -156,7 +159,8 @@ def confronto(r: Risultato) -> dict:
         else:
             riga["lordo_mensile_13"] = round(mensile, 2)
             riga["lordo_annuo"] = round(voce.lordo_annuo(mensile), 2)
-            riga["netto_mensile_13_stimato"] = round(netto_di(r, voce, mensile).mensile, 2)
+            if netto := netto_di(r, voce, mensile):
+                riga["netto_mensile_13_stimato"] = round(netto.mensile, 2)
             if voce.da_verificare:
                 riga["da_verificare"] = True
             if voce.avvisi:
@@ -179,7 +183,7 @@ def confronto(r: Risultato) -> dict:
             "tasso_capitalizzazione_futuro": r.ipotesi.tasso_capitalizzazione_futuro,
             "inflazione_futura": r.ipotesi.inflazione_futura,
         },
-        "netto": spiega_netto(r.ipotesi.residenza) + " " + limiti_netto(),
+        "netto": r.ipotesi.spiega_netto(completo=True),
         "avvisi": r.avvisi,
         "avvertenza": avvertenza_opzioni(voci, r) + " " + r.avvertenza,
         "aggiornamenti_tabelle": {n: d.isoformat() for n, d in r.aggiornamenti_tabelle.items()},

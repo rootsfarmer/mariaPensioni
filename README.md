@@ -106,6 +106,8 @@ dentro l'estratto conto in XML. Niente viene inviato in rete.
   quote, il passaggio dal lordo al netto e gli avvisi della pensione scelta. **Confronta con** dice dopo quanti anni si recupera l'attesa di una pensione più alta,
   con importi lordi e fermi nel tempo.
 - **Residenza, per il netto**: Regione e Comune servono per le addizionali. Senza, il netto comprende solo l'IRPEF e lo dice.
+- **Redditi, per l'integrazione al minimo**: con gli altri redditi annui e quelli del coniuge calcola quanto spetta.
+- **Scrivi a mano…**: per chi non ha il file XML. Si copiano le righe dell'estratto conto e si possono salvare e correggere.
 - **Prova un'ipotesi**: lavoro futuro, data di fine, retribuzione, inflazione. Il file non cambia; per ogni pensione si vede la
   differenza rispetto ai dati del file. Cumulo e totalizzazione usano solo i contributi già presenti.
 - **Da chiedere**: le domande per l'assistito, da spuntare. **Controlli**: verifiche, ipotesi e limiti del calcolo.
@@ -114,6 +116,19 @@ dentro l'estratto conto in XML. Niente viene inviato in rete.
 
 Nome e data di nascita sono nascosti, sullo schermo e nel PDF, finché non si toglie la spunta a «Nascondi nome e nascita».
 Per usare ancora il terminale: `avvia_mariapensioni.bat testo`, o `MARIAPENSIONI_TESTO=1` su Linux.
+
+### L'integrazione al minimo
+
+Riguarda le pensioni con una quota retributiva, più basse del trattamento minimo. Da terminale:
+`mariapensioni calcola caso.toml --altri-redditi 3000 --redditi-coniuge 12000` (0 se non ce ne sono; per chi è solo o
+separato non scrivere `--redditi-coniuge`).
+
+- Regola: art. 6 del D.L. 463/1983. Limiti 2026 dalla circolare INPS 153/2025, allegato 2, tabella D: persona sola
+  15.908,10 euro, coppia 31.816,20 euro.
+- Non vanno contati la pensione, la casa di abitazione, il TFR e gli arretrati a tassazione separata.
+- Senza redditi indicati il programma scrive solo «se spetta per reddito».
+- Con altri redditi propri il netto non viene mostrato: le imposte dipenderebbero dal totale.
+- Restano fuori cumulo, totalizzazione, casse pubbliche, assegno di invalidità e maggiorazioni.
 
 ### Il netto stimato
 

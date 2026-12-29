@@ -14,7 +14,7 @@ from .date_utils import (
 )
 from .grafici import grafici_situazione
 from .import_estratto import CASSE_PUBBLICHE, NOMI_FONDI
-from .netto import fisco, limiti_netto, spiega_netto
+from .netto import fisco
 from .opzioni import alternative, avvertenza_opzioni, netto_di, righe_opzioni, senza_decorrenza
 from .simulazione import Risultato
 
@@ -144,8 +144,8 @@ def _quadro_opzioni(r: Risultato) -> list[str]:
             importi = f"{'Non calcolato':>14}  {'-':>13}  {'-':>13}"
         else:
             annuo = voce.lordo_annuo(mensile)
-            netto = netto_di(r, voce, mensile).mensile
-            importi = f"{formatta_euro(mensile):>14}  {formatta_euro(annuo):>13}  {formatta_euro(netto):>13}"
+            netto = netto_di(r, voce, mensile)
+            importi = f"{formatta_euro(mensile):>14}  {formatta_euro(annuo):>13}  {formatta_euro(netto.mensile) if netto else '-':>13}"
         nome = voce.nome.removeprefix("Pensione di ").removeprefix("Pensione ")
         nome = nome[:1].upper() + nome[1:]
         if gruppo != "Periodi di più gestioni":
@@ -161,7 +161,7 @@ def _quadro_opzioni(r: Risultato) -> list[str]:
         righe.append("  " + r.avviso_stima_ordinaria())
     righe.append("  " + avvertenza_opzioni(voci, r))
     if any(mensile is not None for _, _, mensile in righe_opzioni(voci)):
-        righe.append("  " + spiega_netto(r.ipotesi.residenza) + " " + limiti_netto())
+        righe.append("  " + r.ipotesi.spiega_netto(completo=True))
     sospese = list(senza_decorrenza(r))
     if sospese:
         righe.append("  Senza decorrenza")
@@ -257,9 +257,13 @@ def _serializza(valore):
 def resoconto_json(r: Risultato) -> str:
     dati = {"programma": {"nome": NOME_PROGRAMMA, "versione": __version__, "dedica": DEDICA}}
     dati.update(asdict(r))
-    # Il JSON completo resta uguale se la residenza non è indicata.
+    # Il JSON completo resta uguale se residenza e redditi non sono indicati.
     residenza = r.ipotesi.residenza
     dati["ipotesi"].pop("residenza")
+    redditi = dati["ipotesi"].pop("redditi")
+    if redditi:
+        # Nel risultato anonimo si dice solo che i redditi sono stati usati.
+        dati["ipotesi"]["redditi"] = "indicati" if r.anonimo else redditi
     if residenza:
         dati["ipotesi"]["residenza"] = {"regione": residenza.regione,
                                         "comune": residenza.comune.etichetta if residenza.comune else None}

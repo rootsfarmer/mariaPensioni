@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .date_utils import formatta_settimane, servizio_equivalente
 from .import_estratto import CASSE_PUBBLICHE
-from .netto import fisco, limiti_netto, spiega_netto
+from .netto import fisco, limiti_netto
 from .opzioni import (
     SOLO_DIRITTO, alternative, avvertenza_opzioni, gruppo_principale, netto_di, righe_opzioni, senza_decorrenza,
 )
@@ -173,7 +173,8 @@ class Prospetto:
             annuo = a.lordo_annuo(mensile)
             t(416, y+19, euro(mensile), 10.5, TESTO, NORMALE, True, 70)
             t(484, y+19, euro(annuo), 10.5, TESTO, NORMALE, True, 62)
-            t(549, y+19, euro(netto_di(self.r, a, mensile).mensile), 10.5, TESTO, GRASSETTO, True, 58)
+            netto = netto_di(self.r, a, mensile)
+            t(549, y+19, euro(netto.mensile) if netto else "-", 10.5, TESTO, GRASSETTO, True, 58)
             if a.da_verificare:
                 t(547, y+34, "Stima da verificare", 9, BLU, GRASSETTO, True)
         self.y += 46
@@ -194,7 +195,7 @@ class Prospetto:
                 self.paragrafo(f"{a.nome} — " + " ".join(a.avvisi))
         self.paragrafo(avvertenza_opzioni(self.voci, r))
         if any(mensile is not None for _, _, mensile in righe_opzioni(self.voci)):
-            self.paragrafo(spiega_netto(r.ipotesi.residenza))
+            self.paragrafo(r.ipotesi.spiega_netto())
         # Riportare anche gli esiti senza data, separati dalle decorrenze effettive.
         sospese = list(senza_decorrenza(r))
         if sospese:
@@ -275,9 +276,10 @@ class Prospetto:
             self.y += 45
             self.paragrafo("Totale calcolato prima di arrotondare le singole quote ai centesimi.")
             n = netto_di(r, a, a.mensile)
-            self.paragrafo(f"Netto stimato: {euro(annuo)} meno IRPEF {euro(n.irpef)}, addizionale regionale "
-                           f"{euro(n.regionale)} e comunale {euro(n.comunale)} = {euro(n.annuo)} l'anno, "
-                           f"{euro(n.mensile)} al mese per 13 mensilità. {limiti_netto()}")
+            if n:
+                self.paragrafo(f"Netto stimato: {euro(annuo)} meno IRPEF {euro(n.irpef)}, addizionale regionale "
+                               f"{euro(n.regionale)} e comunale {euro(n.comunale)} = {euro(n.annuo)} l'anno, "
+                               f"{euro(n.mensile)} al mese per 13 mensilità. {limiti_netto()}")
         self.sezione_breve("Requisiti e alternative")
         for e in r.esiti_cumulo:
             if e.codice == "ricongiunzione":

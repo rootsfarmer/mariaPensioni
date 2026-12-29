@@ -165,3 +165,48 @@ def test_cambiando_file_il_comune_si_azzera(finestra):
     finestra.comune.setCurrentIndex(3)
     finestra.apri(finestra.file)
     assert finestra.residenza().regione == "Puglia" and finestra.residenza().comune is None
+
+
+def test_redditi_per_l_integrazione_al_minimo(finestra):
+    finestra.apri(finestra.file)
+    finestra.regione.setCurrentText("Puglia")
+    finestra.redditi_coniuge.setValue(1000)
+    finestra._redditi_cambiati()
+    assert "altri redditi dell'assistito" in finestra.errore_ipotesi.text()
+    finestra.altri_redditi.setValue(5000)
+    finestra._redditi_cambiati()
+    assert finestra.errore_ipotesi.text() == "" and finestra.risultato.ipotesi.redditi.propri == 5000
+    assert all(finestra.tabella.item(i, 5).text() == "" for i in range(finestra.tabella.rowCount()))
+    finestra.copia_messaggio()
+    assert "netti" not in QGuiApplication.clipboard().text()
+    # Un altro file: i redditi della persona di prima non restano.
+    finestra.apri(finestra.file)
+    assert finestra.risultato.ipotesi.redditi is None
+
+
+def test_contributi_scritti_a_mano(finestra, tmp_path):
+    scheda = modulo.FinestraManuale(finestra)
+    scheda.calcola()
+    assert "Data di nascita" in scheda.errore.text() and scheda.caso is None
+    scheda.nome.setText(NOME)
+    scheda.sesso.setCurrentIndex(1)
+    scheda.nascita.setText("10/05/1962")
+    scheda.aggiornato.setText("01/01/2026")
+    for col, testo in ((0, "1990"), (1, "2025"), (5, "720.000")):
+        scheda.tabella.setItem(0, col, modulo.QTableWidgetItem(testo))
+    scheda.aggiungi()  # la riga nuova propone il 01/01/2026 e, lasciata vuota, non conta
+    assert scheda.tabella.item(1, 0).text() == "01/01/2026"
+    scheda.calcola()
+    assert scheda.caso.settimane_totali == 36 * 52
+    finestra.usa_dati_manuali(scheda)
+    assert finestra.pagine.currentIndex() == 1 and finestra.voci and not finestra.b_ecocert.isEnabled()
+    assert NOME not in tutto_il_testo(finestra)
+    # Salvati e riaperti danno le stesse pensioni, e si possono correggere.
+    prima = [(v.nome, v.decorrenza, v.mensile) for v in finestra.voci]
+    assert scheda.salva(tmp_path / "scritti.xml")
+    finestra.apri(tmp_path / "scritti.xml")
+    assert [(v.nome, v.decorrenza, v.mensile) for v in finestra.voci] == prima
+    assert finestra.b_manuale.text() == "Correggi i dati…"
+    assert modulo.FinestraManuale(finestra, finestra.manuale).tabella.rowCount() == 36
+    finestra.apri(finestra.file)
+    assert finestra.manuale is None and finestra.b_manuale.text() == "Scrivi a mano…"

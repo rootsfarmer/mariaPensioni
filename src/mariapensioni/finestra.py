@@ -24,10 +24,13 @@ from . import __version__
 from .anonimo import anonimizza
 from .confronti import VALORE_STIMA, messaggio_per_assistito, spiega_confronto
 from .date_utils import eta_in_mesi, formatta_data, formatta_euro, formatta_mesi, settimane_in_anni_mesi
+from .finestra_manuale import FinestraManuale
 from .grafici import NOMI_FONDI
 from .input_caso import caso_da_dizionario, leggi_caso
+from .manuale import rileggi
+from .minimo import leggi_redditi
 from .modelli import Caso, Ipotesi
-from .netto import Residenza, comuni_della_regione, fisco, limiti_netto, spiega_netto
+from .netto import Residenza, comuni_della_regione, fisco, limiti_netto
 from .opzioni import alternative, avvertenza_opzioni, netto_di, senza_decorrenza
 from .report_testo import resoconto_testo
 from .simulazione import Risultato, simula
@@ -159,6 +162,7 @@ class Finestra(QMainWindow):
         self.voci = []
         self.voci_file = []  # le stesse pensioni senza ipotesi cambiate, per dire la differenza
         self.percorso: Path | None = None
+        self.manuale = None  # persona e righe, se i contributi sono stati scritti a mano
         self.setWindowTitle("mariaPensioni - dedicato a Maria Linciano")
         self.resize(1240, 800)
         self.setAcceptDrops(True)
@@ -200,6 +204,9 @@ class Finestra(QMainWindow):
         for b in (self.b_ecocert, self.b_messaggio, self.b_pdf):
             b.setEnabled(False)
             riga.addWidget(b)
+        self.b_manuale = self._pulsante("Scrivi a mano…", self.scrivi_a_mano)
+        self.b_manuale.setToolTip("Per chi non ha il file XML: si copiano le righe dell'estratto conto su carta o in PDF.")
+        riga.addWidget(self.b_manuale)
         riga.addWidget(self._pulsante("Apri estratto…", self.scegli_file))
         return testata
 
@@ -220,6 +227,7 @@ class Finestra(QMainWindow):
         bottoni = QHBoxLayout()
         bottoni.addStretch()
         bottoni.addWidget(self._pulsante("Apri estratto…", self.scegli_file, principale=True))
+        bottoni.addWidget(self._pulsante("Scrivi a mano…", self.scrivi_a_mano))
         esempio = Path(__file__).resolve().parents[2] / "esempi" / "sistema_misto.toml"
         if esempio.exists():
             bottoni.addWidget(self._pulsante("Vedi un esempio", lambda: self.apri(esempio)))
@@ -286,6 +294,21 @@ class Finestra(QMainWindow):
         self._riempi_comuni()
         col.addSpacing(14)
 
+        col.addWidget(etichetta("Redditi, per l'integrazione al minimo", "titolo"))
+        redditi = QFormLayout()
+        redditi.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        # Il valore più basso vuol dire «non indicati», che è diverso da zero.
+        self.altri_redditi, self.redditi_coniuge = (self._numero(-500, 10_000_000, 0, " €", 500) for _ in range(2))
+        for campo, nome, vuoto in ((self.altri_redditi, "Altri redditi annui", "non indicati"),
+                                   (self.redditi_coniuge, "Redditi del coniuge", "senza coniuge o separato")):
+            campo.setSpecialValueText(vuoto)
+            campo.setValue(campo.minimum())
+            campo.setToolTip("Senza la pensione, la casa di abitazione, il TFR e gli arretrati. Scrivere 0 se non ce ne sono.")
+            campo.editingFinished.connect(self._redditi_cambiati)
+            redditi.addRow(nome, campo)
+        col.addLayout(redditi)
+        col.addSpacing(14)
+
         col.addWidget(etichetta("Prova un'ipotesi", "titolo"))
         col.addWidget(etichetta("Non cambia il file: serve a vedere come cambiano date e importi.", "grigio"))
         modulo = QFormLayout()
@@ -348,6 +371,17 @@ class Finestra(QMainWindow):
         if self.risultato is not None:
             self.risultato = replace(self.risultato, ipotesi=replace(self.risultato.ipotesi, residenza=self.residenza()))
             self.mostra()
+
+    def redditi(self):
+        return leggi_redditi(*(c.value() if c.value() >= 0 else None for c in (self.altri_redditi, self.redditi_coniuge)))
+
+    def _redditi_cambiati(self):
+        try:
+            cambiati = self.risultato is not None and self.redditi() != self.risultato.ipotesi.redditi
+        except ValueError as errore:
+            return self.errore_ipotesi.setText(str(errore))
+        if cambiati:
+            self.calcola()
 
     def _numero(self, minimo, massimo, decimali, suffisso, passo) -> QDoubleSpinBox:
         n = QDoubleSpinBox(minimum=minimo, maximum=massimo, decimals=decimali, suffix=suffisso, singleStep=passo)
@@ -436,19 +470,38 @@ class Finestra(QMainWindow):
     def apri(self, percorso: Path):
         try:
             caso = leggi_caso(percorso)
+            manuale = rileggi(percorso) if percorso.suffix.lower() == ".xml" else None
         except (OSError, ValueError, TypeError, ParseError) as errore:
             return self._errore_apertura(f"Il file non risulta un estratto conto INPS riconosciuto. {errore}")
-        # Un altro file può essere di un'altra persona: la Regione resta, il Comune si sceglie di nuovo.
+        self._persona_nuova()
+        self._nuovo_caso(caso, percorso, manuale)
+
+    def _persona_nuova(self):
+        # Un altro file può essere di un'altra persona: la Regione resta, Comune e redditi si indicano di nuovo.
         self.comune.setCurrentIndex(0)
-        self._nuovo_caso(caso, percorso)
+        for campo in (self.altri_redditi, self.redditi_coniuge):
+            campo.setValue(campo.minimum())
+
+    def scrivi_a_mano(self):
+        """Se il caso aperto è stato scritto a mano si riparte dalle sue righe, per correggerle."""
+        scheda = FinestraManuale(self, self.manuale)
+        if scheda.exec():
+            self.usa_dati_manuali(scheda)
+
+    def usa_dati_manuali(self, scheda: FinestraManuale):
+        if self.manuale is None:
+            self._persona_nuova()
+        # Il percorso senza .xml tiene spento l'ECOCERT, che ha bisogno del file salvato.
+        self._nuovo_caso(scheda.caso, Path("contributi scritti a mano"), scheda.dati)
 
     def _errore_apertura(self, testo):
         # Il caso già aperto resta al suo posto.
         (self.errore_ipotesi if self.caso else self.errore).setText(testo)
 
-    def _nuovo_caso(self, caso: Caso, percorso: Path):
-        precedente = self.caso, self.percorso, self.risultato
-        self.caso, self.percorso = caso, percorso
+    def _nuovo_caso(self, caso: Caso, percorso: Path, manuale=None):
+        precedente = self.caso, self.percorso, self.risultato, self.manuale
+        self.caso, self.percorso, self.manuale = caso, percorso, manuale
+        self.b_manuale.setText("Correggi i dati…" if manuale else "Scrivi a mano…")
         self._campi_iniziali()
         if self.calcola():
             self.voci_file = alternative(self.risultato)
@@ -460,7 +513,8 @@ class Finestra(QMainWindow):
             self.schede.setCurrentIndex(0)
         else:
             testo = self.errore_ipotesi.text()
-            self.caso, self.percorso, self.risultato = precedente
+            self.caso, self.percorso, self.risultato, self.manuale = precedente
+            self.b_manuale.setText("Correggi i dati…" if self.manuale else "Scrivi a mano…")
             if self.caso:
                 self._campi_iniziali()
             self._errore_apertura(testo)
@@ -482,7 +536,7 @@ class Finestra(QMainWindow):
         except (OSError, ValueError, TypeError, ParseError, ImportError) as errore:
             return self._errore_apertura(f"ECOCERT non usato: {errore}")
         caso.note_importazione = note
-        self._nuovo_caso(caso, self.percorso)
+        self._nuovo_caso(caso, self.percorso, self.manuale)
         self.statusBar().showMessage("ECOCERT letto: controllare le note nella scheda Controlli.")
 
     # --- Ipotesi e calcolo ------------------------------------------------------------
@@ -523,7 +577,7 @@ class Finestra(QMainWindow):
         try:
             ipotesi = Ipotesi.da_percentuali(self.capitalizzazione.value(), self.inflazione.value(),
                                              self.elaborazione.date().toPython())
-            self.risultato = simula(self._caso_ipotizzato(), replace(ipotesi, residenza=self.residenza()))
+            self.risultato = simula(self._caso_ipotizzato(), replace(ipotesi, residenza=self.residenza(), redditi=self.redditi()))
         except OverflowError:
             self.errore_ipotesi.setText("Valori fuori intervallo: controllare date, importi e percentuali.")
             return False
@@ -555,7 +609,7 @@ class Finestra(QMainWindow):
         self._riempi_tabella(vero.caso.data_nascita)
         con_importo = any(v.mensile is not None for v in self.voci)
         self.avvertenza.setText(avvertenza_opzioni(self.voci, r) + (
-            " " + spiega_netto(r.ipotesi.residenza) if con_importo else ""))
+            " " + r.ipotesi.spiega_netto() if con_importo else ""))
         self._riempi_domande(r)
         self._riempi_controlli(r)
         self._riempi_contributi(r)
@@ -577,7 +631,7 @@ class Finestra(QMainWindow):
                                          f"{eta_in_mesi(nascita, v.decorrenza) // 12} anni",
                                          formatta_euro(v.mensile) if annuo is not None else "da calcolare",
                                          formatta_euro(annuo) if annuo is not None else "",
-                                         formatta_euro(self._netto(v).mensile) if annuo is not None else ""]):
+                                         self._netto_mensile(v)]):
                 cella = QTableWidgetItem(testo)
                 if col in (3, 5) and annuo is not None:
                     carattere = cella.font()
@@ -595,6 +649,10 @@ class Finestra(QMainWindow):
         if self.voci:
             self.tabella.selectRow(0)
         self.mostra_dettaglio()
+
+    def _netto_mensile(self, v) -> str:
+        netto = self._netto(v) if v.mensile is not None else None
+        return formatta_euro(netto.mensile) if netto else ""
 
     def _netto(self, v):
         return netto_di(self.risultato, v, v.mensile)
@@ -617,21 +675,20 @@ class Finestra(QMainWindow):
         v = self.voci[i]
         self.nome_dettaglio.setText(v.nome)
         righe = [f"Decorrenza <b>{formatta_data(v.decorrenza)}</b>"]
+        for testo, valore in (("Con l'opzione per il calcolo contributivo", v.opzione),
+                              ("Con l'integrazione al minimo" + ("" if v.redditi_noti else ", se spetta per reddito"), v.integrato)):
+            if valore is not None:
+                righe.append(f"{testo}: <b>{formatta_euro(valore)}</b> al mese")
         if v.mensile is None:
             righe.append("Importo non calcolato. " + escape(v.motivo))
         elif v.quote:
             righe.append("Da dove viene l'importo annuo:<table cellpadding='3'>" + "".join(
                 f"<tr><td>{escape(nome)}</td><td align='right'><b>{formatta_euro(valore)}</b></td></tr>"
                 for nome, valore in v.quote) + "</table>")
-        if v.mensile is not None:
-            n = self._netto(v)
+        if v.mensile is not None and (n := self._netto(v)):
             righe.append(f"Dal lordo al netto stimato: {formatta_euro(n.lordo_annuo)} meno IRPEF {formatta_euro(n.irpef)}, "
                          f"regionale {formatta_euro(n.regionale)}, comunale {formatta_euro(n.comunale)} = "
                          f"<b>{formatta_euro(n.annuo)}</b> l'anno, <b>{formatta_euro(n.mensile)}</b> al mese. {limiti_netto()}")
-        for testo, valore in (("Con l'opzione per il calcolo contributivo", v.opzione),
-                              ("Con l'integrazione al minimo, se spetta per reddito", v.integrato)):
-            if valore is not None:
-                righe.append(f"{testo}: <b>{formatta_euro(valore)}</b> al mese")
         if differenza := self._differenza_dal_file(v):
             righe.append(escape(differenza))
         if v.da_verificare:
@@ -706,7 +763,9 @@ class Finestra(QMainWindow):
 
     def copia_messaggio(self):
         QGuiApplication.clipboard().setText(messaggio_per_assistito(
-            alternative(anonimizza(self.risultato)), self.residenza()))
+            alternative(anonimizza(self.risultato)),
+            # Con altri redditi il netto della sola pensione non sarebbe vero.
+            None if self.altri_redditi.value() > 0 else self.residenza()))
         self.statusBar().showMessage("Messaggio copiato, senza nome: incollarlo e rileggerlo prima di inviarlo.")
 
     def scegli_pdf(self):

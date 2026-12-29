@@ -79,6 +79,11 @@ def _crea_parser() -> argparse.ArgumentParser:
     )
     calcola.add_argument("--regione", help="Regione di residenza, per il netto stimato (es. Puglia)")
     calcola.add_argument("--comune", help="Comune di residenza, per il netto stimato (es. Lecce, oppure \"Castro (LE)\")")
+    calcola.add_argument("--altri-redditi", type=float, metavar="EURO",
+                         help="altri redditi annui dell'assistito, senza la pensione e la casa di abitazione, "
+                         "per l'integrazione al minimo (0 se non ne ha)")
+    calcola.add_argument("--redditi-coniuge", type=float, metavar="EURO",
+                         help="redditi annui del coniuge (0 se non ne ha); da omettere per chi è solo o separato")
     calcola.add_argument(
         "--data-elaborazione", type=date.fromisoformat, default=None,
         help="data di elaborazione AAAA-MM-GG (predefinita: oggi)",
@@ -148,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         try:
             ipotesi = Ipotesi.da_percentuali(args.tasso_futuro, args.inflazione, args.data_elaborazione,
-                                             args.regione, args.comune)
+                                             args.regione, args.comune, args.altri_redditi, args.redditi_coniuge)
             risultato = simula(caso, ipotesi)
         except OverflowError:
             print("Errore: valori fuori intervallo. Verificare date, importi e tassi.", file=sys.stderr)

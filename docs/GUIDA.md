@@ -20,6 +20,25 @@
 9. **Contributi** mostra le settimane anno per anno, con gli anni scoperti in evidenza.
 10. **Salva PDF** crea il prospetto. **Copia messaggio** prepara un riepilogo semplice, sempre senza nome.
 
+## Senza il file XML
+
+1. Premere **Scrivi a mano…** e indicare sesso, data di nascita e data a cui arrivano i contributi.
+2. Copiare le righe dell'estratto conto: periodo, gestione, tipo, settimane e retribuzione. Per un periodo di anni interi
+   basta scrivere l'anno, per esempio dal 2005 al 2010.
+3. La retribuzione è il totale lordo di tutta la riga. Se le righe sono di più anni, si divide in parti uguali per giorno:
+   una riga per ogni anno dà un importo più preciso.
+4. Le settimane vuote si contano dalle date. Per part-time e lavoro agricolo scrivere quelle dell'estratto.
+5. **Salva dati…** crea un file che si riapre con «Apri estratto…». Contiene i dati della persona: va custodito.
+
+Si possono scrivere contributi da dipendente privato, artigiano, commerciante e Gestione Separata. Per la sola Gestione
+Separata e per i dipendenti pubblici da qui non è ancora possibile.
+
+## L'integrazione al minimo
+
+Se la pensione è bassa, l'INPS può aggiungere una somma fino al trattamento minimo. Dipende dai redditi della persona e,
+per chi è sposato, anche da quelli del coniuge. Scrivere gli altri redditi annui nella finestra, oppure 0 se non ce ne sono.
+Non vanno contati la pensione, la casa in cui si abita, il TFR e gli arretrati.
+
 ## Il netto spiegato
 
 Il netto è ciò che resta della pensione dopo le imposte: IRPEF, addizionale regionale e addizionale comunale. Il calcolo

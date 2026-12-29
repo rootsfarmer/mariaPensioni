@@ -68,7 +68,12 @@ def messaggio_per_assistito(voci: list[Alternativa], residenza: Residenza | None
             return ""
         return f", circa {formatta_euro(calcola_netto(v.lordo_annuo(v.mensile), residenza).mensile)} netti"
 
-    frasi = [f"{v.nome}, dal {formatta_data(v.decorrenza)}: circa {formatta_euro(v.mensile)} lordi{netto(v)} al mese per 13 mensilità."
+    def integrazione(v):
+        if v.integrato is None or not v.redditi_noti:
+            return ""
+        return f" Con l'integrazione al minimo, per i redditi indicati, si arriva a circa {formatta_euro(v.integrato)} lordi."
+
+    frasi = [f"{v.nome}, dal {formatta_data(v.decorrenza)}: circa {formatta_euro(v.mensile)} lordi{netto(v)} al mese per 13 mensilità.{integrazione(v)}"
              for v in con_importo]
     altre = [f"{v.nome}, dal {formatta_data(v.decorrenza)}: importo ancora da calcolare."
              for v in voci if v.mensile is None]

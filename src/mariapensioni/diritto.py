@@ -23,6 +23,7 @@ from datetime import date, timedelta
 from .avvisi import Avvisi
 from .contributivo import CalcoloContributivo, calcola_contributivo
 from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
+from .minimo import integrazione_annua
 from .modelli import Caso, Ipotesi
 from .normativa import Durata, Normativa, Periodo, Prestazione
 from .opzione import avvertenze_opzione, motivo_opzione_non_calcolabile, requisito_opzione_mancante
@@ -264,11 +265,22 @@ def _requisito_contributi(periodo: Periodo, caso: Caso) -> tuple[str, int]:
     return str(durata), durata.in_settimane
 
 
+def nota_integrazione_calcolata(in_piu: float, importo: float, minimo: float) -> str:
+    """La cifra dei redditi non si scrive: la nota finisce anche nei risultati anonimi."""
+    if in_piu <= 0:
+        return "Con i redditi indicati l'integrazione al minimo non spetta."
+    misura = "intera" if math.isclose(importo + in_piu, minimo) else "ridotta"
+    return (
+        f"Con i redditi indicati spetta un'integrazione al minimo {misura}: {formatta_euro(in_piu)} al mese in più "
+        "(art. 6 D.L. 463/1983). I redditi si controllano ogni anno: se aumentano, può ridursi o cessare."
+    )
+
+
 def nota_integrazione_minimo(importo: float, minimo: float) -> str:
     """Nota sull'integrazione al trattamento minimo (art. 6 L. 638/1983).
 
     Spetta solo a chi ha contributi prima del 1996 e dipende dai redditi dell'anno,
-    che il programma non conosce: per questo è una nota, non un calcolo automatico.
+    se non sono indicati: per questo è una nota. Con i redditi il conto è in minimo.py.
     """
     return (
         f"Importo inferiore al trattamento minimo ({formatta_euro(minimo)}): l'integrazione fino a "
@@ -571,6 +583,12 @@ def verifica_prestazione(
         if importo_retributivo is not None and not pubblica:
             minimo = normativa.trattamento_minimo(data_dec.year, avvisi)
             if importo_retributivo < minimo:
-                esito.importo_integrato = minimo
-                esito.note.append(nota_integrazione_minimo(importo_retributivo, minimo))
+                if ipotesi.redditi is None:
+                    esito.importo_integrato = minimo
+                    esito.note.append(nota_integrazione_minimo(importo_retributivo, minimo))
+                else:
+                    in_piu = integrazione_annua(importo_retributivo * 13, minimo * 13, ipotesi.redditi) / 13
+                    if in_piu > 0:
+                        esito.importo_integrato = importo_retributivo + in_piu
+                    esito.note.append(nota_integrazione_calcolata(in_piu, importo_retributivo, minimo))
     return esito

@@ -42,6 +42,8 @@ def calcola_pensione(
     dati_anagrafici: bool = False,
     regione: str | None = None,
     comune: str | None = None,
+    altri_redditi: float | None = None,
+    redditi_coniuge: float | None = None,
 ) -> str:
     """Verifica il diritto alle pensioni INPS e stima l'importo (mariaPensioni).
 
@@ -58,6 +60,8 @@ def calcola_pensione(
          l'utente lo chiede, con pdf e anonimo=False. In quel caso anche la risposta non è anonima.
     regione, comune: residenza, per le addizionali del netto stimato (es. "Puglia", "Lecce"). Il Comune
          basta da solo. Nel risultato anonimo il nome del Comune non compare.
+    altri_redditi, redditi_coniuge: euro annui, per calcolare l'integrazione al minimo. Escludere la pensione
+         e la casa di abitazione. altri_redditi 0 se non ne ha; redditi_coniuge solo per i coniugati.
     Questa stima non ha valore legale.
     """
     formati = {"sintesi": sintesi_json, "opzioni": opzioni_json, "testo": resoconto_testo, "json": resoconto_json}
@@ -70,7 +74,7 @@ def calcola_pensione(
     except (TypeError, ValueError):
         return "Errore: data_elaborazione non valida. Usare AAAA-MM-GG."
     try:
-        ipotesi = Ipotesi.da_percentuali(tasso_futuro, inflazione, data, regione, comune)
+        ipotesi = Ipotesi.da_percentuali(tasso_futuro, inflazione, data, regione, comune, altri_redditi, redditi_coniuge)
         caso = leggi_caso(percorso)
         risultato = simula(caso, ipotesi)
     except OverflowError:
