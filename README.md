@@ -97,6 +97,8 @@ pip install -e ".[gui,pdf]"     # finestra grafica, lettura dell'ECOCERT e prosp
 
 ### La finestra
 
+Per chi la usa la prima volta c'è una [guida semplice](docs/GUIDA.md), con domande frequenti e glossario.
+
 Con l'extra `gui` un doppio clic su `avvia_mariapensioni.bat` apre la finestra (oppure `mariapensioni finestra`). Trascinare
 dentro l'estratto conto in XML. Niente viene inviato in rete.
 
