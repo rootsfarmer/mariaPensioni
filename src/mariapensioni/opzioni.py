@@ -30,8 +30,8 @@ class Alternativa:
     avvisi: tuple[str, ...] = ()
 
     def lordo_annuo(self, mensile: float) -> float:
-        # Per il cumulo il totale è già disponibile prima della divisione per 13.
-        return self.annuo if self.annuo is not None else mensile * 13
+        # Per il cumulo il totale è già disponibile prima della divisione per 13. L'importo integrato è un altro.
+        return self.annuo if self.annuo is not None and mensile == self.mensile else mensile * 13
 
 
 def motivo_senza_importo(r: Risultato, e) -> str:
@@ -72,7 +72,8 @@ def alternative(r):
             # Una gestione senza contributi dopo il 1995 non ha righe da mostrare anno per anno.
             tuple(d for d in i.dettaglio_contributivo if d.righe) if i else (),
             tuple((q.nome[0].upper() + q.nome[1:], q.annua) for q in i.quote) if i else (),
-            i.lordo_annuo if i else None, avvisi=i.avvisi if i else ()))
+            i.lordo_annuo if i else None, integrato=i.integrato if i else None,
+            redditi_noti=r.ipotesi.redditi is not None, avvisi=i.avvisi if i else ()))
     for esiti, gruppo, computo in ((r.esiti, gruppo_principale(r), r.caso.computo_gs),
                                    (r.esiti_computo, "Computo GS, confronto", True)):
         for e in esiti:

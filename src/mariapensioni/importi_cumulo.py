@@ -23,7 +23,7 @@ from math import isfinite
 from .avvisi import Avvisi, elenca_anni
 from .contributivo import CalcoloContributivo, calcola_contributivo
 from .date_utils import eta_in_mesi, formatta_euro
-from .diritto import importo_misto
+from .diritto import con_integrazione, importo_misto
 from .import_estratto import SETTIMANE_ANNO
 from .modelli import SETTIMANE_18_ANNI, AnnoRetributivo, Caso, INIZIO_CONTRIBUTIVO, Ipotesi
 from .normativa import Normativa
@@ -60,6 +60,7 @@ class ImportoCumulo:
     # Conserva i conteggi già eseguiti per il dettaglio annuale del PDF e del JSON.
     dettaglio_contributivo: tuple[CalcoloContributivo, ...] = ()
     quote: tuple[QuotaGestione, ...] = ()  # una per gestione, nell'ordine di NOMI_QUOTE
+    integrato: float | None = None  # al mese, con l'integrazione al minimo
 
 
 SETTIMANE_15_ANNI = 780
@@ -273,7 +274,10 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     totali_al_1995 = settimane_totali_al_1995(settimane, mesi)
     posizioni = {g: _posizione(caso, g, mesi[g], righe, settimane[g], totali_al_1995) for g in gestioni}
     avvisi = Avvisi()
-    avvisi.aggiungi("Stima su periodi mensili. L'integrazione al minimo non è inclusa.")
+    # Cumulo: la pensione è una sola e il minimo si confronta con il totale. Serve una quota retributiva di FPLD,
+    # artigiani o commercianti (circ. INPS 140/2017, § 5.2; art. 6 D.L. 463/1983).
+    integrabile = istituto == "cumulo" and any(p.sistema != "contributivo" for p in posizioni.values())
+    avvisi.aggiungi("Stima su periodi mensili." + ("" if integrabile else " L'integrazione al minimo non è inclusa."))
     if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
         avvisi.aggiungi(f"La stima {dove} usa solo i contributi già presenti. Esclusi i versamenti futuri.")
     if totalizzazione:
@@ -296,9 +300,17 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     totale = sum(q.annua for q in quote)
     if not isfinite(totale) or min(q.annua for q in quote) <= 0:
         raise ValueError("Verificare gli imponibili e le aliquote delle gestioni.")
+    integrato = None
+    if integrabile:
+        propri = Avvisi()
+        minimo = normativa.trattamento_minimo(decorrenza.year, propri)
+        if totale / 13 < minimo:
+            integrato, nota = con_integrazione(totale / 13, minimo, ipotesi)
+            avvisi.unisci(propri, lambda testo: testo)
+            avvisi.aggiungi(nota)
     per_gestione = {q.gestione: q for q in quote}
     fpld, gs = per_gestione.get("FPLD"), per_gestione.get("GS")
     return ImportoCumulo(
         fpld.annua if fpld else None, fpld.sistema if fpld else None,
         gs.annua if gs else None, gs.sistema if gs else None,
-        totale, totale / 13, tuple(avvisi), tuple(dettaglio), tuple(quote))
+        totale, totale / 13, tuple(avvisi), tuple(dettaglio), tuple(quote), integrato)

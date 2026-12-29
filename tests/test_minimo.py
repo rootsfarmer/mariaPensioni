@@ -80,3 +80,36 @@ def test_esempi_calcolati_da_un_altra_ia():
     # Tre casi inventati della ricerca INT1: 211,85, 211,85 e 146,78 euro al mese.
     for redditi, attesa in ((Redditi(9000), 211.85), (Redditi(0, 20000), 211.85), (Redditi(14000), 146.78)):
         assert integrazione_annua(5200, MINIMO, redditi) / 13 == pytest.approx(attesa, abs=0.005)
+
+
+def in_cumulo(dal=1990, **redditi):
+    """5 anni e più da dipendente e poi Gestione Separata: due quote basse."""
+    from mariapensioni.manuale import Persona, Riga, caso_da_righe
+    caso = caso_da_righe(Persona("F", date(1960, 1, 10), date(2026, 1, 1)), [
+        Riga(date(dal, 1, 1), date(2011, 12, 31), retribuzione=6000 * (2012 - dal)),
+        Riga(date(2012, 1, 1), date(2025, 12, 31), "GS", retribuzione=84_000, contributi=21_000)])
+    r = simula(caso, Ipotesi.da_percentuali(3, 1.5, date(2026, 6, 1), **redditi))
+    return r, {e.codice: e for e in r.esiti_cumulo}
+
+
+def test_nel_cumulo_conta_il_totale_delle_quote():
+    r, senza = in_cumulo()
+    i = senza["cumulo_vecchiaia"].importo
+    assert len(i.quote) == 2 and i.lordo_mensile_13 < 611.85 and i.integrato == pytest.approx(611.85)
+    assert any("Verificare i redditi" in a for a in i.avvisi)
+    r, con = in_cumulo(altri_redditi=0, redditi_coniuge=31_000)
+    i = con["cumulo_vecchiaia"].importo
+    assert i.integrato == pytest.approx(i.lordo_mensile_13 + 816.20 / 13)  # 31.816,20 - 31.000
+    riga = next(o for o in confronto(r)["opzioni"] if o["gruppo"] == "Con integrazione al minimo"
+                and o["prestazione"] == senza["cumulo_vecchiaia"].nome)
+    # L'annuo è quello integrato, non il totale delle quote.
+    assert riga["lordo_annuo"] == pytest.approx(i.lordo_annuo + 816.20, abs=0.01)
+    assert "con_integrazione_al_minimo" in str(sintesi(r))
+    assert in_cumulo(altri_redditi=16_000)[1]["cumulo_vecchiaia"].importo.integrato is None
+
+
+def test_cumulo_tutto_contributivo_e_totalizzazione_restano_fuori():
+    _, contributivo = in_cumulo(dal=1996, altri_redditi=0)
+    _, misto = in_cumulo(altri_redditi=0)
+    for e in (contributivo["cumulo_vecchiaia"], misto["totalizzazione_vecchiaia"]):
+        assert e.importo.integrato is None and any("non è inclusa" in a for a in e.importo.avvisi)

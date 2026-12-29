@@ -68,7 +68,9 @@ def _esiti_cumulo(r: Risultato) -> list[dict]:
             voce["fonti"] = list(e.fonti)
             if e.importo:
                 voce["importo"] = {k: round(v, 2) if isinstance(v, float) else v
-                                   for k, v in asdict(e.importo).items() if k not in ("dettaglio_contributivo", "quote")}
+                                   for k, v in asdict(e.importo).items() if k not in ("dettaglio_contributivo", "quote", "integrato")}
+                if e.importo.integrato is not None and r.ipotesi.redditi:
+                    voce["importo"]["con_integrazione_al_minimo"] = round(e.importo.integrato, 2)
                 if netto := r.ipotesi.netto(e.importo.lordo_annuo):
                     voce["importo"]["netto_mensile_13_stimato"] = round(netto.mensile, 2)
                 voce["importo"]["quote"] = [{"gestione": q.gestione, "sistema": q.sistema, "annua": round(q.annua, 2)}

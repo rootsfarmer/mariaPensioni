@@ -265,6 +265,17 @@ def _requisito_contributi(periodo: Periodo, caso: Caso) -> tuple[str, int]:
     return str(durata), durata.in_settimane
 
 
+def con_integrazione(importo: float, minimo: float, ipotesi: Ipotesi) -> tuple[float | None, str]:
+    """Importo mensile integrato e nota, per una pensione sotto il minimo. None se con quei redditi non spetta.
+
+    Senza redditi indicati restituisce il minimo: è il massimo possibile, e la nota lo dice.
+    """
+    if ipotesi.redditi is None:
+        return minimo, nota_integrazione_minimo(importo, minimo)
+    in_piu = integrazione_annua(importo * 13, minimo * 13, ipotesi.redditi) / 13
+    return (importo + in_piu if in_piu > 0 else None), nota_integrazione_calcolata(in_piu, importo, minimo)
+
+
 def nota_integrazione_calcolata(in_piu: float, importo: float, minimo: float) -> str:
     """La cifra dei redditi non si scrive: la nota finisce anche nei risultati anonimi."""
     if in_piu <= 0:
@@ -583,12 +594,6 @@ def verifica_prestazione(
         if importo_retributivo is not None and not pubblica:
             minimo = normativa.trattamento_minimo(data_dec.year, avvisi)
             if importo_retributivo < minimo:
-                if ipotesi.redditi is None:
-                    esito.importo_integrato = minimo
-                    esito.note.append(nota_integrazione_minimo(importo_retributivo, minimo))
-                else:
-                    in_piu = integrazione_annua(importo_retributivo * 13, minimo * 13, ipotesi.redditi) / 13
-                    if in_piu > 0:
-                        esito.importo_integrato = importo_retributivo + in_piu
-                    esito.note.append(nota_integrazione_calcolata(in_piu, importo_retributivo, minimo))
+                esito.importo_integrato, nota = con_integrazione(importo_retributivo, minimo, ipotesi)
+                esito.note.append(nota)
     return esito
