@@ -50,8 +50,8 @@ def estratto(tmp_path):
     return scrivi
 
 
-def fpld(anno, settimane=52):
-    return _riga(f"{anno}-01-01", f"{anno}-12-31", "FPLD ", "Lavoro dipendente", "Settimane", settimane, settimane, 9000)
+def fpld(anno, settimane=52, retribuzione=9000):
+    return _riga(f"{anno}-01-01", f"{anno}-12-31", "FPLD ", "Lavoro dipendente", "Settimane", settimane, settimane, retribuzione)
 
 
 def test_anno_intero_e_anni_consecutivi_uniti():

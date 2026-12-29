@@ -14,9 +14,11 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
 
-from .date_utils import aggiungi_mesi, primo_del_mese_successivo
+from .avvisi import Avvisi
+from .date_utils import aggiungi_mesi, formatta_data, formatta_euro, primo_del_mese_successivo
+from .diritto import MESI_RICERCA_SOGLIA
 from .import_estratto import SETTIMANE_ANNO
-from .modelli import Caso, Ipotesi, PeriodoAssicurativo
+from .modelli import INIZIO_CONTRIBUTIVO, Caso, Ipotesi, PeriodoAssicurativo
 from .importi_cumulo import AUTONOMI, ImportoCumulo, calcola_importo, problemi_importazione, settimane_coerenti, verifica_anni
 from .normativa import Durata, Normativa
 
@@ -282,6 +284,50 @@ def _esiti_da_verificare(
     return esiti
 
 
+def _soglia_importo(caso: Caso, codice: str, normativa: Normativa) -> float | None:
+    """Quante volte l'assegno sociale deve valere la pensione. None se c'è lavoro prima del 1996 o se non è richiesto."""
+    if min(caso.primo_contributo, *(p.dal for p in caso.periodi)) < INIZIO_CONTRIBUTIVO:
+        return None
+    return normativa.regole_cumulo["prestazioni"][codice].get("soglia_assegno_sociale_contributivi_puri")
+
+
+def _con_importo_minimo(caso: Caso, esito: EsitoCumulo, volte: float, normativa: Normativa, domanda: date,
+                        calcola) -> EsitoCumulo:
+    """Vecchiaia di chi ha solo contributi dal 1996: se l'importo non basta si prova un mese dopo l'altro.
+
+    È lo stesso controllo di diritto.py, ma sul totale delle quote. `calcola`: dalla decorrenza all'importo.
+    """
+    periodi = _periodi_requisiti(normativa.regole_cumulo["prestazioni"], esito.codice)
+    partenza = max(esito.data_maturazione, domanda)
+    prima = None  # importo e soglia alla prima data, per spiegare lo spostamento
+    for mesi in range(MESI_RICERCA_SOGLIA + 1):
+        data = aggiungi_mesi(partenza, mesi)
+        # L'età richiesta può aumentare durante l'attesa. I 20 anni di contributi ci sono già.
+        in_vigore = [p for p in periodi if p["dal"] <= data] or periodi[:1]
+        if mesi and aggiungi_mesi(caso.data_nascita, _mesi_requisito(in_vigore[-1]["eta"])) > data:
+            continue
+        decorrenza = _data_decorrenza(data, domanda, 0)
+        importo, avvisi = calcola(decorrenza), Avvisi()
+        soglia = volte * normativa.assegno_sociale(decorrenza.year, avvisi)
+        prima = prima or (importo.lordo_mensile_13, soglia)
+        if importo.lordo_mensile_13 >= soglia:
+            break
+    inizio = (f"Dal {formatta_data(esito.decorrenza)} l'importo sarebbe {formatta_euro(prima[0])} al mese, meno dell'assegno "
+              f"sociale ({formatta_euro(prima[1])}) richiesto a chi ha solo contributi dal 1996 (art. 24, c. 7, DL 201/2011)")
+    if importo.lordo_mensile_13 < soglia:
+        testo = f"{inizio}. Non lo raggiunge neanche nei dieci anni successivi."
+        futuri = caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0
+        if futuri:
+            testo += " I versamenti futuri non sono compresi e possono cambiare il risultato."
+        return replace(esito, diritto=None if futuri else False, stato="da_verificare" if futuri else "importo_minimo_mancante",
+                       data_maturazione=None, decorrenza=None, note=(*esito.note, testo), motivo_senza_importo=testo)
+    if not mesi:
+        return replace(esito, importo=importo, note=(*esito.note, "Importo minimo richiesto: pari all'assegno sociale."))
+    avvisi.aggiungi(f"{inizio}: la decorrenza si sposta al {formatta_data(decorrenza)}.")
+    return replace(esito, stato="diritto_maturabile", data_maturazione=data, decorrenza=decorrenza,
+                   importo=replace(importo, avvisi=(*importo.avvisi, *avvisi)))
+
+
 def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
                   ipotesi: Ipotesi | None = None) -> list[EsitoCumulo]:
     esiti = _diritto(caso, normativa, domanda)
@@ -289,6 +335,7 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
     for indice, esito in enumerate(esiti):
         if not (esito.codice.startswith(("cumulo_", "autonoma_", "totalizzazione_")) and esito.diritto and esito.decorrenza):
             continue
+        volte = _soglia_importo(caso, esito.codice, normativa)
         try:
             periodi = {g: [p for p in caso.periodi if _normalizza_gestione(p.gestione) == g]
                        for g in {_normalizza_gestione(p.gestione) for p in caso.periodi}}
@@ -303,13 +350,18 @@ def valuta_cumulo(caso: Caso, normativa: Normativa, domanda: date,
                      for r in caso.retribuzioni]
             if any(r.gestione not in GESTIONI_SUPPORTATE for r in righe):
                 raise ValueError("Retribuzioni di una gestione non calcolata dal programma.")
-            importo = calcola_importo(caso, righe, {g: m[0] for g, m in mesi.items()},
-                                      esito.decorrenza, normativa, ipotesi,
-                                      istituto=esito.codice.split("_")[0])
+
+            def calcola(decorrenza, istituto=esito.codice.split("_")[0]):
+                return calcola_importo(caso, righe, {g: m[0] for g, m in mesi.items()}, decorrenza, normativa, ipotesi,
+                                       istituto=istituto)
+
+            esiti[indice] = (_con_importo_minimo(caso, esito, volte, normativa, domanda, calcola) if volte else
+                             replace(esito, importo=calcola(esito.decorrenza)))
         except ValueError as errore:
-            esiti[indice] = replace(esito, motivo_senza_importo=str(errore))
-        else:
-            esiti[indice] = replace(esito, importo=importo)
+            motivo = str(errore)
+            if volte:
+                motivo += " Senza importo non si può verificare il minimo richiesto, pari all'assegno sociale."
+            esiti[indice] = replace(esito, motivo_senza_importo=motivo)
     return esiti
 
 

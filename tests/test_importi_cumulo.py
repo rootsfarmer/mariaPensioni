@@ -252,7 +252,8 @@ def test_xml_toml(estratto, tmp_path):
                  "<RedditoImponibile>9000</RedditoImponibile><ContributiVersati>1638</ContributiVersati>"
                  "<AliquotaContributiva>18.2</AliquotaContributiva></RigaParasubordinati>")
     # 1970 × 1,033937 = 2036,85589. L'anno 2007 non aggiunge mesi né retribuzioni.
-    file = estratto("".join(fpld(y) for y in range(2007, 2026)),
+    # Retribuzioni alte: con soli contributi dal 1996 la pensione deve raggiungere l'assegno sociale.
+    file = estratto("".join(fpld(y, retribuzione=20000) for y in range(2007, 2026)),
                     gs(2006, 1970, 12, "10.000,00", 1970) + gs(2007, "2036,86") + dettaglio)
     dati, note = caso_da_estratto(file)
     assert not any("Montante GS" in n for n in note)
@@ -271,7 +272,8 @@ def test_xml_toml(estratto, tmp_path):
 
 def test_xml_aliquota_non_arrotondata(estratto):
     # 2500,17 / 10003 × 100 = 24,9942...%. La quota deve usare esattamente 2500,17.
-    file = estratto("".join(fpld(y) for y in range(2006, 2025)), gs(2025, 2500.17, 12, 10003, 2500.17))
+    # Retribuzioni alte: con soli contributi dal 1996 la pensione deve raggiungere l'assegno sociale.
+    file = estratto("".join(fpld(y, retribuzione=20000) for y in range(2006, 2025)), gs(2025, 2500.17, 12, 10003, 2500.17))
     c = leggi_caso(file)
     assert c.retribuzioni[-1].aliquota == 2500.17 / 10003 * 100
     assert vecchiaia(c).importo.quota_gs_annua == pytest.approx(2500.17 * .05608, abs=1e-10)
@@ -450,7 +452,8 @@ def test_aliquota_mancante_con_computo():
 def test_montante_di_controllo(estratto, inps, tasso):
     # 2022 senza lavoro. Programma 1000 × 1,009756 = 1009,756.
     # Con il solo fattore alternativo 1000 × 1,01920 = 1019,20.
-    file = estratto("".join(fpld(y) for y in range(2002, 2021)),
+    # Retribuzioni alte: con soli contributi dal 1996 la pensione deve raggiungere l'assegno sociale.
+    file = estratto("".join(fpld(y, retribuzione=20000) for y in range(2002, 2021)),
                     gs(2021, 1000, 12, 4000, 1000) + gs(2022, inps))
     c = leggi_caso(file)
     note = [n for n in c.note_importazione if "Montante GS" in n]

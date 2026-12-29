@@ -28,9 +28,14 @@ MINIMO = 7954.05
     (5000, 1000, 30000, 816.20),       # nella coppia contano anche i redditi propri
     (5000, 14000, 0, 1908.10),         # vale il limite personale, più basso
     (9000, 0, 0, 0),                   # pensione già sopra il minimo
+    # Limite esatto della coppia diviso in due: 1.000,01 + 30.816,19 = 31.816,20. Non deve restare un residuo.
+    (5000, 1000.01, 30816.19, 0),
+    (5000, 0.01, 31816.19, 0),
+    (5000, 1000.01, 30816.18, 0.01),
 ])
 def test_integrazione_annua(pensione, propri, coniuge, attesa):
-    assert integrazione_annua(pensione, MINIMO, Redditi(propri, coniuge)) == pytest.approx(attesa, abs=0.001)
+    calcolata = integrazione_annua(pensione, MINIMO, Redditi(propri, coniuge))
+    assert calcolata == pytest.approx(attesa, abs=0.001) and (calcolata > 0) == (attesa > 0)
 
 
 def test_redditi_indicati_e_non_indicati():
@@ -108,11 +113,20 @@ def test_nel_cumulo_conta_il_totale_delle_quote():
     assert in_cumulo(altri_redditi=16_000)[1]["cumulo_vecchiaia"].importo.integrato is None
 
 
-def test_cumulo_tutto_contributivo_e_totalizzazione_restano_fuori():
-    _, contributivo = in_cumulo(dal=1996, altri_redditi=0)
+def test_totalizzazione_resta_fuori():
     _, misto = in_cumulo(altri_redditi=0)
-    for e in (contributivo["cumulo_vecchiaia"], misto["totalizzazione_vecchiaia"]):
-        assert e.importo.integrato is None and any("non è inclusa" in a for a in e.importo.avvisi)
+    i = misto["totalizzazione_vecchiaia"].importo
+    assert i.integrato is None and any("non è inclusa" in a for a in i.avvisi)
+
+
+def test_la_spiegazione_sta_accanto_all_importo():
+    # Finestra, PDF e JSON delle opzioni leggono gli avvisi dell'alternativa.
+    for redditi, testo in (({}, "Verificare i redditi"), ({"altri_redditi": 0}, "minimo intera"),
+                           ({"altri_redditi": 16_000}, "non spetta")):
+        r = risultato(**redditi)
+        avvisi = vecchiaia(r).avvisi
+        assert len(avvisi) == 1 and testo in avvisi[0]
+        assert avvisi[0] in next(o for o in confronto(r)["opzioni"] if o["prestazione"] == "Pensione di vecchiaia")["avvisi"]
 
 
 def test_pensione_nella_gestione_autonoma():
@@ -128,4 +142,65 @@ def test_pensione_nella_gestione_autonoma():
     assert autonoma(1990).integrato == pytest.approx(611.85)
     i = autonoma(1990, altri_redditi=15_000)
     assert i.integrato == pytest.approx(i.lordo_mensile_13 + 908.10 / 13)  # 15.908,10 - 15.000
-    assert autonoma(1996, altri_redditi=0).integrato is None  # tutta contributiva
+
+
+# Chi ha solo contributi dal 1996: la vecchiaia chiede una pensione pari almeno all'assegno sociale (546,24 nel 2026).
+
+def solo_dal_1996(annuo, seconda="ART", dal=1996, nascita=date(1958, 2, 12), **ipotesi):
+    from mariapensioni.manuale import Persona, Riga, caso_da_righe
+    caso = caso_da_righe(Persona("F", nascita, date(2026, 1, 1)), [
+        Riga(date(dal, 1, 1), date(2009, 12, 31), retribuzione=annuo * (2010 - dal)),
+        Riga(date(2010, 1, 1), date(2025, 12, 31), seconda, retribuzione=annuo * 16,
+             contributi=annuo * 4 if seconda == "GS" else 0)])
+    for campo, valore in ipotesi.items():
+        setattr(caso, campo, valore)
+    r = simula(caso, Ipotesi.da_percentuali(3, 1.5, date(2026, 6, 1), altri_redditi=0))
+    return r, next(e for e in r.esiti_cumulo if e.codice in ("autonoma_vecchiaia", "cumulo_vecchiaia"))
+
+
+@pytest.mark.parametrize("seconda", ["ART", "COM", "GS"])
+def test_sotto_l_assegno_sociale_non_c_e_diritto(seconda):
+    r, e = solo_dal_1996(5500, seconda)
+    assert (e.diritto, e.stato, e.decorrenza, e.importo) == (False, "importo_minimo_mancante", None, None)
+    assert "546,24" in e.motivo_senza_importo and "dieci anni" in e.motivo_senza_importo
+    assert e.nome not in [v.nome for v in alternative(r)]
+    for testo in (resoconto_testo(r), str(confronto(r)), str(sintesi(r))):
+        assert "importo minimo mancante" in testo.replace("_", " ")
+
+
+@pytest.mark.parametrize("seconda", ["ART", "GS"])
+def test_sopra_l_assegno_sociale_la_data_non_cambia(seconda):
+    _, e = solo_dal_1996(12_000, seconda)
+    assert e.stato == "diritto_maturato" and e.decorrenza == date(2026, 7, 1)
+    assert e.importo.lordo_mensile_13 >= 546.24 and e.importo.integrato is None
+    assert any("minimo non spetta" in a for a in e.importo.avvisi)
+
+
+def test_poco_sotto_la_soglia_la_decorrenza_si_sposta():
+    """La data trovata è la prima buona: a dicembre 2026 sono 538,12 euro, a gennaio 2027 cambiano i coefficienti."""
+    basso = solo_dal_1996(5500)[1].motivo_senza_importo
+    assert "290,81" in basso
+    annuo = 5500 * 530 / 290.81  # quote proporzionali ai redditi: circa 530 euro al mese alla prima data
+    r, e = solo_dal_1996(annuo)
+    assert e.diritto and e.stato == "diritto_maturabile" and e.decorrenza == date(2027, 1, 1)
+    assert e.importo.lordo_mensile_13 == pytest.approx(563.54, abs=0.01)
+    assert any("la decorrenza si sposta" in a and "530," in a for a in e.importo.avvisi)
+
+
+def test_con_lavoro_prima_del_1996_l_importo_minimo_non_serve():
+    _, e = solo_dal_1996(5500, dal=1995)
+    assert e.stato == "diritto_maturato" and e.importo.lordo_mensile_13 < 546.24
+
+
+def test_con_versamenti_futuri_l_esito_resta_da_verificare():
+    _, e = solo_dal_1996(5500, settimane_annue_future=52, retribuzione_annua_futura=5500)
+    assert e.diritto is None and e.stato == "da_verificare" and "versamenti futuri" in e.motivo_senza_importo
+
+
+def test_senza_importo_il_minimo_richiesto_non_si_verifica():
+    from dataclasses import replace
+    r, _ = solo_dal_1996(12_000)
+    caso = replace(r.caso, retribuzioni=[x for x in r.caso.retribuzioni if x.anno != 2015])
+    e = next(e for e in simula(caso, r.ipotesi).esiti_cumulo if e.codice == "autonoma_vecchiaia")
+    # Il diritto per età e contributi resta visibile, ma si dice che cosa non è stato controllato.
+    assert e.importo is None and "2015" in e.motivo_senza_importo and "assegno sociale" in e.motivo_senza_importo

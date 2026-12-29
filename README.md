@@ -132,6 +132,13 @@ separato non scrivere `--redditi-coniuge`).
 - Vale anche per la pensione nella gestione degli autonomi (art. 16 L. 233/1990).
 - Restano fuori totalizzazione, casse pubbliche, assegno di invalidità e maggiorazioni.
 
+### L'importo minimo per chi ha solo contributi dal 1996
+
+La vecchiaia con 20 anni di contributi richiede una pensione pari almeno all'assegno sociale (art. 24, c. 7, DL 201/2011).
+Il programma lo controlla anche nel cumulo e nella gestione degli autonomi, sul totale delle quote (circ. INPS 140/2017,
+punto 3). Se l'importo non basta cerca la prima data utile nei dieci anni successivi. Se non la trova l'esito è
+`importo_minimo_mancante`. Per la totalizzazione questo controllo non è fatto: chiedere conferma all'INPS.
+
 ### Il netto stimato
 
 Accanto al lordo compare il netto, anche da terminale: `mariapensioni calcola caso.toml --comune Lecce` (se due Comuni hanno lo

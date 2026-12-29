@@ -39,7 +39,8 @@ def integrazione_annua(pensione_annua: float, minimo_annuo: float, redditi: Redd
     Esempio 2026 (minimo 7.954,05): pensione 5.000 e altri redditi 14.000.
     Fino al minimo mancano 2.954,05, ma al limite di 15.908,10 mancano solo 1.908,10: spettano 1.908,10.
     """
-    spazi = [minimo_annuo - pensione_annua, 2 * minimo_annuo - redditi.propri]
+    # Limiti e redditi sono in centesimi: senza arrotondare, al limite esatto resterebbe un residuo di calcolo sopra lo zero.
+    spazi = [minimo_annuo - pensione_annua, round(2 * minimo_annuo - redditi.propri, 2)]
     if redditi.coniuge is not None:
-        spazi.append(4 * minimo_annuo - redditi.propri - redditi.coniuge)
+        spazi.append(round(4 * minimo_annuo - redditi.propri - redditi.coniuge, 2))
     return max(0.0, min(spazi))

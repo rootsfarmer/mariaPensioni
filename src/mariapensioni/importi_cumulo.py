@@ -276,8 +276,11 @@ def calcola_importo(caso: Caso, righe: list[AnnoRetributivo], mesi: dict[str, se
     avvisi = Avvisi()
     # Cumulo e gestione autonoma: la pensione è una sola e il minimo si confronta con il totale. Serve una quota retributiva di FPLD,
     # artigiani o commercianti (art. 6 D.L. 463/1983; per il cumulo circ. INPS 140/2017, § 5.2).
+    # Con il solo contributivo non spetta (art. 1, c. 16, L. 335/1995).
     integrabile = not totalizzazione and any(p.sistema != "contributivo" for p in posizioni.values())
-    avvisi.aggiungi("Stima su periodi mensili." + ("" if integrabile else " L'integrazione al minimo non è inclusa."))
+    avvisi.aggiungi("Stima su periodi mensili." + (
+        "" if integrabile else " L'integrazione al minimo non è inclusa." if totalizzazione else
+        " Contributiva: l'integrazione al minimo non spetta."))
     if decorrenza > caso.data_riferimento and (caso.settimane_annue_future > 0 or caso.retribuzione_annua_futura > 0):
         avvisi.aggiungi(f"La stima {dove} usa solo i contributi già presenti. Esclusi i versamenti futuri.")
     if totalizzazione:

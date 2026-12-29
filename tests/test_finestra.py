@@ -177,6 +177,10 @@ def test_redditi_per_l_integrazione_al_minimo(finestra):
     finestra._redditi_cambiati()
     assert finestra.errore_ipotesi.text() == "" and finestra.risultato.ipotesi.redditi.propri == 5000
     assert all(finestra.tabella.item(i, 5).text() == "" for i in range(finestra.tabella.rowCount()))
+    # I centesimi restano: al limite di 15.908,10 decidono se l'integrazione spetta.
+    finestra.altri_redditi.setValue(15908.10)
+    finestra._redditi_cambiati()
+    assert finestra.risultato.ipotesi.redditi.propri == 15908.10
     finestra.copia_messaggio()
     assert "netti" not in QGuiApplication.clipboard().text()
     # Un altro file: i redditi della persona di prima non restano.

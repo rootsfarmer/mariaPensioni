@@ -94,10 +94,11 @@ def test_due_anni(estratto):
 
 
 def test_cumulo_con_stima(estratto, tmp_path):
-    privati = "".join(fpld(y) for y in range(2006, 2025) if y != 2010) + voce(2010, 52)
+    # Retribuzioni alte: con soli contributi dal 1996 la pensione deve raggiungere l'assegno sociale.
+    privati = "".join(fpld(y, retribuzione=20000) for y in range(2006, 2025) if y != 2010) + voce(2010, 52)
     file = estratto(privati, gs(2025, 2500, 12, 10000, 2500))
     dati, note = caso_da_estratto(file)
-    assert imponibili(dati)[2010] == 9000
+    assert imponibili(dati)[2010] == 20000
     assert not dati["assistito"].get("anni_incompleti_cumulo")
     assert not dati["assistito"].get("anni_disoccupazione_fpld")
     toml = tmp_path / "prova.toml"

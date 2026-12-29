@@ -9,6 +9,9 @@ ricongiunzione_taglio = 2006-03-03
 nome = "Cumulo - pensione di vecchiaia"
 norma = "art. 1, commi 239-240, L. 228/2012; art. 24, comma 6, DL 201/2011"
 finestra_mesi = 0
+# Primo contributo dal 1996: la pensione deve valere almeno l'assegno sociale (art. 24, c. 7, DL 201/2011).
+# Nel cumulo si contano le quote delle gestioni con i requisiti maturati (circ. INPS 140/2017, § 3).
+soglia_assegno_sociale_contributivi_puri = 1.0
 fonti = [
   "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-di-vecchiaia.html",
   "https://www.inps.it/it/it/dettaglio-approfondimento.schede-informative.cumulo-dei-periodi-assicurativi-legge-n-228-del-2012-e-smi-.html",
@@ -66,6 +69,7 @@ nome = "Pensione di vecchiaia nella gestione {gestione}"
 norma = "artt. 20 e 21 L. 613/1966; art. 16 L. 233/1990; art. 24, comma 6, DL 201/2011"
 requisiti_di = "cumulo_vecchiaia"
 finestra_mesi = 0
+soglia_assegno_sociale_contributivi_puri = 1.0
 fonti = [
   "https://servizi2.inps.it/servizi/Bussola/VisualizzaDoc.aspx?sVirtualURL=/Messaggi/Messaggio+numero+1867+del+05-05-2020.htm",
 ]

@@ -87,7 +87,9 @@ def alternative(r):
                 motivo_senza_importo(r, e), (e.calcolo,) if e.calcolo else (), tuple(quote),
                 opzione=e.importo_opzione, integrato=e.importo_integrato,
                 redditi_noti=r.ipotesi.redditi is not None,
-                da_verificare=bool(r.anni_fpld_da_verificare and not computo)))
+                da_verificare=bool(r.anni_fpld_da_verificare and not computo),
+                # Come nel cumulo: la spiegazione dell'integrazione sta accanto all'importo.
+                avvisi=tuple(n for n in e.note if "integrazione" in n and "minimo" in n)))
     return sorted(voci, key=lambda a: a.decorrenza)
 
 

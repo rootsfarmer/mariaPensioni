@@ -298,7 +298,7 @@ class Finestra(QMainWindow):
         redditi = QFormLayout()
         redditi.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         # Il valore più basso vuol dire «non indicati», che è diverso da zero.
-        self.altri_redditi, self.redditi_coniuge = (self._numero(-500, 10_000_000, 0, " €", 500) for _ in range(2))
+        self.altri_redditi, self.redditi_coniuge = (self._numero(-500, 10_000_000, 2, " €", 500) for _ in range(2))
         for campo, nome, vuoto in ((self.altri_redditi, "Altri redditi annui", "non indicati"),
                                    (self.redditi_coniuge, "Redditi del coniuge", "senza coniuge o separato")):
             campo.setSpecialValueText(vuoto)
