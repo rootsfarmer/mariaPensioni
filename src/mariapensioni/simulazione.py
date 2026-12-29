@@ -42,7 +42,7 @@ AVVISI_STATO = (
 
 AVVERTENZA = (
     "Simulazione basata sui dati inseriti e sulle tabelle normative del programma. "
-    "La stima ha valore indicativo e non legale."
+    "Questa stima non ha valore legale."
 )
 
 

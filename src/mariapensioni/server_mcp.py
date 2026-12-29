@@ -58,7 +58,7 @@ def calcola_pensione(
          l'utente lo chiede, con pdf e anonimo=False. In quel caso anche la risposta non è anonima.
     regione, comune: residenza, per le addizionali del netto stimato (es. "Puglia", "Lecce"). Il Comune
          basta da solo. Nel risultato anonimo il nome del Comune non compare.
-    La stima ha valore indicativo e non legale.
+    Questa stima non ha valore legale.
     """
     formati = {"sintesi": sintesi_json, "opzioni": opzioni_json, "testo": resoconto_testo, "json": resoconto_json}
     if formato not in formati:

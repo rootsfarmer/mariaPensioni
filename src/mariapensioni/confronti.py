@@ -8,7 +8,7 @@ from .date_utils import aggiungi_mesi, eta_in_mesi, formatta_data, formatta_euro
 from .netto import Residenza, calcola_netto
 from .opzioni import Alternativa
 
-VALORE_STIMA = "La stima ha valore indicativo e non legale."
+VALORE_STIMA = "Questa stima non ha valore legale."
 
 
 def mese_del_pareggio(prima: Alternativa, dopo: Alternativa) -> date | None:

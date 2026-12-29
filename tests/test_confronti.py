@@ -44,5 +44,5 @@ def test_spiegazione_uguale_nei_due_versi():
 def test_messaggio():
     testo = messaggio_per_assistito([PRIMA, voce("Cumulo", date(2029, 1, 1), None)])
     assert "Anticipata, dal 01/01/2027: circa 1.000,00 € lordi al mese" in testo
-    assert "Cumulo, dal 01/01/2029: importo ancora da calcolare" in testo and testo.endswith("valore indicativo e non legale.")
+    assert "Cumulo, dal 01/01/2029: importo ancora da calcolare" in testo and testo.endswith("Questa stima non ha valore legale.")
     assert "non risulta ancora" in messaggio_per_assistito([])

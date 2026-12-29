@@ -5,7 +5,7 @@
 Programma libero e gratuito per la **verifica del diritto a pensione** e la **simulazione dell'importo**
 (gestioni INPS), per Windows e Linux. Pensato per patronati, CAF, consulenti e cittadini.
 
-> La stima ha valore indicativo e non legale.
+> Questa stima non ha valore legale.
 
 ## Cosa fa (versione 0.4)
 
