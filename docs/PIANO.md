@@ -39,7 +39,7 @@ Pensato per patronati, CAF, consulenti e singoli cittadini.
 | 0.2.x | Server MCP: il programma usabile direttamente da un'IA (Claude e altre), per risparmiare token | fatta |
 | 0.3 | Artigiani, commercianti, Gestione Separata; computo in Gestione Separata (con confronto automatico) | fatta |
 | 0.4 | Import ECOCERT da PDF (riepilogo controllato sul totale; scansioni rifiutate); controllo automatico dei buchi intorno alle nascite dei figli | fatta |
-| 0.5 | Dipendenti pubblici; **confronto cumulo / totalizzazione / ricongiunzione** | |
+| 0.5 | Dipendenti pubblici; **confronto cumulo / totalizzazione / ricongiunzione**; militari e polizia (date: fatto; importi: da fare) | |
 | 0.6 | Netto stimato (IRPEF, detrazione, addizionali: fatto); integrazione al minimo con i redditi (fatto); familiari a carico, maggiorazioni | in corso |
 | 1.0 | GUI PySide6, prospetto PDF, installer | |
 

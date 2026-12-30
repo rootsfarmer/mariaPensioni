@@ -16,8 +16,8 @@ from PySide6.QtCore import QDate, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton, QScrollArea,
-    QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton, QRadioButton,
+    QScrollArea, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from . import __version__
@@ -26,6 +26,7 @@ from .confronti import VALORE_STIMA, messaggio_per_assistito, spiega_confronto
 from .date_utils import eta_in_mesi, formatta_data, formatta_euro, formatta_mesi, settimane_in_anni_mesi
 from .finestra_manuale import FinestraManuale
 from .grafici import NOMI_FONDI
+from .import_estratto import CASSE_PUBBLICHE, TIPI_SIMULAZIONE
 from .input_caso import caso_da_dizionario, leggi_caso
 from .manuale import rileggi
 from .minimo import leggi_redditi
@@ -163,6 +164,7 @@ class Finestra(QMainWindow):
         self.voci_file = []  # le stesse pensioni senza ipotesi cambiate, per dire la differenza
         self.percorso: Path | None = None
         self.manuale = None  # persona e righe, se i contributi sono stati scritti a mano
+        self.tipo_scelto: str | None = None  # tipo di simulazione dell'estratto aperto; None = riconosciuto
         self.setWindowTitle("mariaPensioni - dedicato a Maria Linciano")
         self.resize(1240, 800)
         self.setAcceptDrops(True)
@@ -222,6 +224,19 @@ class Finestra(QMainWindow):
             e = etichetta(testo, nome)
             e.setAlignment(Qt.AlignmentFlag.AlignCenter)
             dentro.addWidget(e)
+        dentro.addSpacing(18)
+        titolo = etichetta("Che simulazione serve?", "titolo")
+        titolo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        dentro.addWidget(titolo)
+        scelte = QHBoxLayout()
+        scelte.addStretch()
+        self.scelte_tipo = {}
+        for tipo, nome in ((None, "Riconosci dall'estratto (consigliato)"), *TIPI_SIMULAZIONE.items()):
+            self.scelte_tipo[tipo] = QRadioButton(nome)
+            scelte.addWidget(self.scelte_tipo[tipo])
+        self.scelte_tipo[None].setChecked(True)
+        scelte.addStretch()
+        dentro.addLayout(scelte)
         self.errore = etichetta("", "errore")
         self.errore.setAlignment(Qt.AlignmentFlag.AlignCenter)
         bottoni = QHBoxLayout()
@@ -275,6 +290,19 @@ class Finestra(QMainWindow):
         self.nascondi.setChecked(True)
         self.nascondi.toggled.connect(lambda: self.mostra())
         col.addWidget(self.nascondi)
+        col.addSpacing(10)
+
+        col.addWidget(etichetta("Tipo di simulazione", "titolo"))
+        self.tipo = QComboBox()
+        for codice, nome in TIPI_SIMULAZIONE.items():
+            self.tipo.addItem(nome, codice)
+        self.tipo.setToolTip("Riconosciuto dall'estratto. Cambiarlo se non è quello giusto o se ci sono contributi pubblici e privati.")
+        self.tipo.activated.connect(lambda: self._tipo_cambiato())
+        col.addWidget(self.tipo)
+        self.limite_eta = QSpinBox(minimum=50, maximum=70, prefix="Limite di età del grado: ", suffix=" anni")
+        self.limite_eta.setToolTip("Di regola 60 anni, di più per alcuni gradi.")
+        self.limite_eta.editingFinished.connect(self._limite_cambiato)
+        col.addWidget(self.limite_eta)
         col.addSpacing(10)
 
         col.addWidget(etichetta("Residenza, per il netto", "titolo"))
@@ -467,14 +495,40 @@ class Finestra(QMainWindow):
         if nome:
             self.apri(Path(nome))
 
-    def apri(self, percorso: Path):
+    def apri(self, percorso: Path, tipo: str | None = None):
+        """Senza un tipo vale la scelta della pagina iniziale, che per il file dopo torna su «riconosci»."""
+        xml = percorso.suffix.lower() == ".xml"
+        if tipo is None and xml:
+            tipo = next(t for t, scelta in self.scelte_tipo.items() if scelta.isChecked())
         try:
-            caso = leggi_caso(percorso)
+            caso = leggi_caso(percorso, tipo)
             manuale = rileggi(percorso) if percorso.suffix.lower() == ".xml" else None
         except (OSError, ValueError, TypeError, ParseError) as errore:
-            return self._errore_apertura(f"Il file non risulta un estratto conto INPS riconosciuto. {errore}")
+            return self._errore_apertura(f"Estratto non aperto. {errore}")
         self._persona_nuova()
-        self._nuovo_caso(caso, percorso, manuale)
+        self.scelte_tipo[None].setChecked(True)
+        self._nuovo_caso(caso, percorso, manuale, tipo)
+
+    def _tipo_cambiato(self):
+        """Rilegge lo stesso estratto con l'altro tipo: la persona non cambia, quindi redditi e Comune restano."""
+        try:
+            caso = leggi_caso(self.percorso, self.tipo.currentData())
+        except (OSError, ValueError, TypeError, ParseError) as errore:
+            self._mostra_tipo()
+            return self._errore_apertura(str(errore))
+        self._nuovo_caso(caso, self.percorso, self.manuale, self.tipo.currentData())
+
+    def _mostra_tipo(self):
+        pubblico = self.caso.gestione in CASSE_PUBBLICHE.values()
+        tipo = "sicurezza" if self.caso.comparto_sicurezza else "pubblico" if pubblico else "privato"
+        self.tipo.setCurrentIndex(self.tipo.findData(tipo))
+        # Un caso TOML o scritto a mano ha già il suo tipo.
+        self.tipo.setEnabled(self.percorso.suffix.lower() == ".xml" and self.manuale is None)
+        self.limite_eta.setVisible(self.caso.comparto_sicurezza)
+
+    def _limite_cambiato(self):
+        if self.risultato is not None and self.limite_eta.value() != self.risultato.caso.limite_eta:
+            self.calcola()
 
     def _persona_nuova(self):
         # Un altro file può essere di un'altra persona: la Regione resta, Comune e redditi si indicano di nuovo.
@@ -484,6 +538,9 @@ class Finestra(QMainWindow):
 
     def scrivi_a_mano(self):
         """Se il caso aperto è stato scritto a mano si riparte dalle sue righe, per correggerle."""
+        if self.caso is None and (self.scelte_tipo["pubblico"].isChecked() or self.scelte_tipo["sicurezza"].isChecked()):
+            return self.errore.setText("Per i dipendenti pubblici serve l'estratto in XML: a mano si scrivono solo "
+                                       "i contributi di privati, autonomi e Gestione Separata.")
         scheda = FinestraManuale(self, self.manuale)
         if scheda.exec():
             self.usa_dati_manuali(scheda)
@@ -498,9 +555,9 @@ class Finestra(QMainWindow):
         # Il caso già aperto resta al suo posto.
         (self.errore_ipotesi if self.caso else self.errore).setText(testo)
 
-    def _nuovo_caso(self, caso: Caso, percorso: Path, manuale=None):
-        precedente = self.caso, self.percorso, self.risultato, self.manuale
-        self.caso, self.percorso, self.manuale = caso, percorso, manuale
+    def _nuovo_caso(self, caso: Caso, percorso: Path, manuale=None, tipo: str | None = None):
+        precedente = self.caso, self.percorso, self.risultato, self.manuale, self.tipo_scelto
+        self.caso, self.percorso, self.manuale, self.tipo_scelto = caso, percorso, manuale, tipo
         self.b_manuale.setText("Correggi i dati…" if manuale else "Scrivi a mano…")
         self._campi_iniziali()
         if self.calcola():
@@ -513,7 +570,7 @@ class Finestra(QMainWindow):
             self.schede.setCurrentIndex(0)
         else:
             testo = self.errore_ipotesi.text()
-            self.caso, self.percorso, self.risultato, self.manuale = precedente
+            self.caso, self.percorso, self.risultato, self.manuale, self.tipo_scelto = precedente
             self.b_manuale.setText("Correggi i dati…" if self.manuale else "Scrivi a mano…")
             if self.caso:
                 self._campi_iniziali()
@@ -530,13 +587,13 @@ class Finestra(QMainWindow):
         from .ecocert import applica_ecocert, leggi_ecocert
         from .import_estratto import caso_da_estratto
         try:
-            dati, note = caso_da_estratto(self.percorso)
+            dati, note = caso_da_estratto(self.percorso, self.tipo_scelto)
             applica_ecocert(dati, note, leggi_ecocert(pdf))
             caso = caso_da_dizionario(dati)
         except (OSError, ValueError, TypeError, ParseError, ImportError) as errore:
             return self._errore_apertura(f"ECOCERT non usato: {errore}")
         caso.note_importazione = note
-        self._nuovo_caso(caso, self.percorso, self.manuale)
+        self._nuovo_caso(caso, self.percorso, self.manuale, self.tipo_scelto)
         self.statusBar().showMessage("ECOCERT letto: controllare le note nella scheda Controlli.")
 
     # --- Ipotesi e calcolo ------------------------------------------------------------
@@ -544,6 +601,8 @@ class Finestra(QMainWindow):
     def _campi_iniziali(self):
         """Riporta i campi a sinistra ai valori del file."""
         oggi = QDate.currentDate()
+        self._mostra_tipo()
+        self.limite_eta.setValue(self.caso.limite_eta)
         self.lavoro.setCurrentIndex(0)
         fine = self.caso.data_cessazione
         self.fine_lavoro.setDate(QDate(fine.year, fine.month, fine.day) if fine else oggi)
@@ -562,6 +621,8 @@ class Finestra(QMainWindow):
         # Il campo mostra l'importo senza centesimi: si usa solo se l'operatore lo ha cambiato davvero.
         if round(self.caso.retribuzione_annua_futura) != self.retribuzione.value():
             cambi["retribuzione_annua_futura"] = self.retribuzione.value()
+        if self.caso.comparto_sicurezza:
+            cambi["limite_eta"] = self.limite_eta.value()
         scelta = self.lavoro.currentIndex()
         if scelta in (1, 2):
             cambi["data_cessazione"] = self.fine_lavoro.date().toPython() if scelta == 2 else None

@@ -222,11 +222,7 @@ def test_anno_incompleto_non_diventa_stipendio_zero(xml, mancante):
 
 
 @pytest.mark.parametrize(("righe", "motivo"), [
-    (riga("Polizia di Stato"), "polizia"),
-    (riga("Stato", tipo="Personale militare"), "Militari"),
-    (riga("CTPS - Carabinieri"), "Militari"),
     (riga("CTPS", 2027), "emissione"),
-    (riga("CTPS").replace("<Dal>", "<Comparto>Polizia</Comparto><Dal>"), "polizia"),
     (riga("CPDEL", diritto=(0, 0, 0)), "Nessun servizio"),
     (riga("ignota"), "sconosciuta"),
     (riga(""), "sconosciuta"),
@@ -247,7 +243,8 @@ def test_cli_importa_e_calcola(xml, capsys):
     percorso = xml("".join(riga("CTPS", a) for a in range(1996, 2026)), sesso="M")
     assert main(["calcola", str(percorso), "--sintesi"]) == 0
     assert "lordo_mensile_13" in capsys.readouterr().out
-    assert main(["calcola", str(xml(riga("Polizia di Stato")))]) == 2
+    # Militari e polizia: ora si calcolano le date (vedi test_sicurezza.py), ma non come personale civile.
+    assert main(["calcola", str(xml(riga("Polizia di Stato"))), "--tipo", "pubblico"]) == 2
     output = capsys.readouterr()
     assert "polizia" in output.err and not output.out
 
@@ -293,10 +290,12 @@ def test_servizio_militare_civile_e_insalubri(xml):
     "Servizio di istituto con percezione dell'indennita'", "Impiego operativo di campagna",
     "Imbarco su mezzi di superficie", "Servizio a bordo di navi militari",
 ])
-def test_maggiorazioni_escluse_anche_dopo_una_civile(xml, voce):
+def test_maggiorazioni_militari_non_sono_personale_civile(xml, voce):
     testo = con_maggiorazioni(riga("Stato"), "Servizi per lavori insalubri e nei polverifici", voce)
     with pytest.raises(ValueError, match="Militari e polizia"):
-        caso_da_estratto(xml(testo))
+        caso_da_estratto(xml(testo), "pubblico")
+    dati, _ = caso_da_estratto(xml(testo))
+    assert dati["assistito"]["comparto_sicurezza"] is True
 
 
 @pytest.mark.parametrize("fondo", ["FPLD", "ART", "COM"])

@@ -1,6 +1,6 @@
 # Caso di esempio, con dati INVENTATI: dipendente di un ministero (CTPS) con contributi dal 1983.
 # Sistema misto: quota A e quota B (retributive, DPR 1092/1973) + quota C (contributiva).
-# Lo Stato non ha le riduzioni e le finestre lunghe della L. 213/2023. Militari e polizia: regole diverse.
+# Lo Stato non ha le riduzioni e le finestre lunghe della L. 213/2023. Militari e polizia: vedi polizia.toml.
 # Uso: mariapensioni calcola esempi/stato.toml --dettaglio
 
 [assistito]

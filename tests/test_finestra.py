@@ -88,7 +88,7 @@ def test_file_sbagliato_non_cancella_il_caso(finestra, tmp_path):
     rotto = tmp_path / "rotto.xml"
     rotto.write_text("<non chiuso", encoding="utf-8")
     finestra.apri(rotto)
-    assert finestra.pagine.currentIndex() == 0 and "non risulta un estratto conto" in finestra.errore.text()
+    assert finestra.pagine.currentIndex() == 0 and "Estratto non aperto" in finestra.errore.text()
     assert not finestra.b_pdf.isEnabled()
     finestra.apri(finestra.file)
     righe = finestra.tabella.rowCount()
@@ -214,3 +214,36 @@ def test_contributi_scritti_a_mano(finestra, tmp_path):
     assert modulo.FinestraManuale(finestra, finestra.manuale).tabella.rowCount() == 36
     finestra.apri(finestra.file)
     assert finestra.manuale is None and finestra.b_manuale.text() == "Scrivi a mano…"
+
+
+def test_scelta_del_tipo_di_simulazione(finestra, tmp_path):
+    from test_import_pubblici import con_maggiorazioni, riga
+    from test_sicurezza import POLIZIA
+    righe = "".join(con_maggiorazioni(riga("Stato", a), POLIZIA) for a in range(1991, 2026))
+    estratto = tmp_path / "polizia.xml"
+    estratto.write_text(
+        "<EstrattoConto><DatiAnagrafici><Nome>Prova</Nome><Sesso>Maschio</Sesso><DataNascita><Giorno>10</Giorno><Mese>01</Mese>"
+        "<Anno>1970</Anno></DataNascita></DatiAnagrafici><Aggiornamento><DataEmissioneEstratto><Giorno>01</Giorno>"
+        "<Mese>02</Mese><Anno>2026</Anno></DataEmissioneEstratto></Aggiornamento><GestionePubblica>"
+        f"<ContributiGestionePubblica>{righe}</ContributiGestionePubblica></GestionePubblica></EstrattoConto>", encoding="utf-8")
+    # Con la scelta sbagliata si resta nella pagina iniziale, con la spiegazione.
+    finestra.scelte_tipo["pubblico"].setChecked(True)
+    finestra.apri(estratto)
+    assert finestra.pagine.currentIndex() == 0 and "Militari e polizia" in finestra.errore.text()
+    # A mano si scrivono solo i contributi privati.
+    finestra.scrivi_a_mano()
+    assert "serve l'estratto in XML" in finestra.errore.text()
+    finestra.scelte_tipo[None].setChecked(True)
+    finestra.apri(estratto)
+    assert finestra.tipo.currentData() == "sicurezza" and not finestra.limite_eta.isHidden()
+    assert finestra.tabella.item(0, 3).text() == "da calcolare"
+    finestra.limite_eta.setValue(63)
+    finestra._limite_cambiato()
+    assert "Limite di età (63 anni)" in tutto_il_testo(finestra)
+    # Un tipo non adatto lascia il caso com'era.
+    finestra.tipo.setCurrentIndex(finestra.tipo.findData("pubblico"))
+    finestra._tipo_cambiato()
+    assert finestra.tipo.currentData() == "sicurezza" and finestra.errore_ipotesi.text()
+    # Un caso TOML ha già il suo tipo.
+    finestra.apri(finestra.file)
+    assert finestra.tipo.currentData() == "privato" and not finestra.tipo.isEnabled() and finestra.limite_eta.isHidden()

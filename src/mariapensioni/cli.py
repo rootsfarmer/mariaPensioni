@@ -42,6 +42,10 @@ def _crea_parser() -> argparse.ArgumentParser:
         "--ecocert", help="ECOCERT in PDF della stessa persona: controlla le settimane con quelle certificate"
     )
 
+    tipi = dict(choices=["privato", "pubblico", "sicurezza"], help="tipo di simulazione, solo per un estratto XML: "
+                "privati e autonomi, dipendenti pubblici, militari-polizia-vigili del fuoco (se manca, si riconosce)")
+    importa.add_argument("--tipo", **tipi)
+
     ecocert = sotto.add_parser("ecocert", help="legge il riepilogo delle settimane da un ECOCERT INPS in PDF")
     ecocert.add_argument("pdf", help="ECOCERT (estratto conto certificativo) in PDF, non scansionato")
     ecocert.add_argument("--json", action="store_true", help="risultato in formato JSON")
@@ -51,6 +55,7 @@ def _crea_parser() -> argparse.ArgumentParser:
 
     calcola = sotto.add_parser("calcola", help="simula la pensione per il caso descritto in un file TOML o XML")
     calcola.add_argument("caso", help="file TOML del caso (vedi la cartella esempi) o estratto conto INPS in XML")
+    calcola.add_argument("--tipo", **tipi)
     formati = calcola.add_mutually_exclusive_group()
     formati.add_argument("--json", action="store_true", help="risultato in formato JSON")
     formati.add_argument("--opzioni", action="store_true", help="confronto in JSON, in ordine di decorrenza")
@@ -102,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         from .import_estratto import caso_da_estratto, dati_in_toml
 
         try:
-            dati, note = caso_da_estratto(args.estratto)
+            dati, note = caso_da_estratto(args.estratto, args.tipo)
         except (OSError, ValueError, ParseError) as errore:
             print(f"Errore nella lettura dell'estratto: {errore}", file=sys.stderr)
             return 2
@@ -147,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Errore: --dati-anagrafici richiede --pdf e non si usa con --anonimo.", file=sys.stderr)
             return 2
         try:
-            caso = leggi_caso(args.caso)
+            caso = leggi_caso(args.caso, args.tipo)
         except (OSError, ValueError, TypeError) as errore:
             print(f"Errore nel file del caso: {descrizione(errore, args.anonimo)}", file=sys.stderr)
             return 2

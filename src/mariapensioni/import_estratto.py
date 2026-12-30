@@ -15,7 +15,9 @@ Come si conta, in breve:
   servizio militare, disoccupazione); per la disoccupazione decide la nota "O" dell'INPS:
   con la nota (NASpI, ASpI...) o senza (disoccupazione agricola, mobilità) vale per
   l'anticipata, ma non entra nei 35 anni di contribuzione effettiva;
-- una sola cassa pubblica civile può formare il caso se non ci sono gestioni private.
+- una sola cassa pubblica civile può formare il caso se non ci sono gestioni private, oppure se lo sceglie
+  l'operatore (tipo="pubblico");
+- militari e polizia si riconoscono dalle maggiorazioni di servizio (tipo="sicurezza", vedi sicurezza.py).
   Per FPLD e Gestione Separata si ricavano anche i periodi per
   cumulo e totalizzazione (vedi periodi_estratto.py).
 
@@ -60,6 +62,20 @@ NOMI_FONDI = {
 
 # Nomi e sigle della cassa sono letti solo da GestioneOFondo.
 CASSE_PUBBLICHE = {"stato": "CTPS", "enti locali": "CPDEL", "sanitari": "CPS", "insegnanti": "CPI", "giudiziari": "CPUG"}
+
+# Tipo di simulazione: senza una scelta il programma lo riconosce dall'estratto.
+TIPI_SIMULAZIONE = {
+    "privato": "Privati e autonomi",
+    "pubblico": "Dipendenti pubblici",
+    "sicurezza": "Militari, polizia e vigili del fuoco",
+}
+# Maggiorazioni che spettano a militari e forze di polizia (inizio della descrizione, minuscolo).
+MAGGIORAZIONI_MILITARI = ("servizio di istituto con percezione dell", "impiego operativo di campagna",
+                          "imbarco su mezzi di superficie", "servizio a bordo di navi militari")
+ALTRE_CASSE = ("enti locali", "cpdel", "sanitari", "insegnanti", "giudiziari")  # tutte tranne lo Stato
+# Righe pubbliche che non sono servizio nel corpo: per loro non manca nessun aumento.
+SERVIZI_SENZA_AUMENTO = ("ricongiun", "computo", "riscatt", "serv. milit", "servizio militare")
+
 SESSI = {"f": "F", "femmina": "F", "femminile": "F", "m": "M", "maschio": "M", "maschile": "M"}
 
 # Gestioni private che possono diventare la gestione principale.
@@ -83,6 +99,9 @@ class RigaEstratto:
     settimane_calcolo: float | Fraction | None
     retribuzione: float | None  # euro, se presente
     note: frozenset[str] = frozenset()  # codici delle note INPS della riga (es. "O")
+    # Solo Stato: quanto vale in più il servizio (1/5, 1/3...) e se manca qualunque maggiorazione.
+    aumento: Fraction = Fraction(0)
+    senza_aumento: bool = False
 
     @property
     def tipo_figurativa(self) -> str | None:
@@ -346,20 +365,68 @@ def _elenco_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
     return righe
 
 
-def _cassa_pubblica(r: ET.Element) -> str:
-    fondo = " ".join(_testo(r, "GestioneOFondo").lower().split())
+def _maggiorazioni(r: ET.Element) -> list[str]:
+    return [" ".join(_testo(m, "Descrizione").lower().split()) for m in r.iter("Maggiorazione")]
+
+
+def _riga_militare(r: ET.Element) -> bool:
+    """True se la riga è di un militare o di un poliziotto."""
+    if any(m.startswith(MAGGIORAZIONI_MILITARI) for m in _maggiorazioni(r)):
+        return True
     tipo = _testo(r, "TipoDiContribuzione").lower()
     if tipo.startswith(("serv. milit.", "servizio militare")):
         tipo = ""  # la leva del civile non identifica il comparto
+    fondo = _testo(r, "GestioneOFondo").lower()
+    if any(cassa in fondo for cassa in ALTRE_CASSE):
+        return False  # la polizia locale è iscritta alla cassa degli enti locali e segue le regole ordinarie
     descrizione = " ".join((fondo, tipo,
                             _testo(r, "Qualifica").lower(), _testo(r, "Comparto").lower()))
-    escluse = ("servizio di istituto con percezione dell", "impiego operativo di campagna",
-               "imbarco su mezzi di superficie", "servizio a bordo di navi militari")
-    speciale = any(" ".join(_testo(m, "Descrizione").lower().split()).startswith(escluse)
-                   for m in r.iter("Maggiorazione"))
-    if speciale or re.search(r"\b(militar\w*|polizi\w*|carabinier\w*|forze armate|guardia di finanza|"
-                 r"esercito|marina militare|aeronautica|forze dell.ordine)\b", descrizione):
-        raise ValueError("Militari e polizia esclusi: il programma tratta solo il personale civile.")
+    return bool(re.search(r"\b(militar\w*|polizi\w*|carabinier\w*|forze armate|guardia di finanza|"
+                          r"esercito|marina militare|aeronautica|forze dell.ordine)\b", descrizione))
+
+
+def _e_comparto_sicurezza(radice: ET.Element, private: list[RigaEstratto]) -> bool:
+    """Riconosce militari e polizia, solo quando è chiaro.
+
+    - Le maggiorazioni militari devono prevalere sulle altre: un civile della Difesa può averne avute poche.
+    - Il servizio pubblico deve essere l'ultimo lavoro: chi ha lasciato il corpo per un impiego privato segue le
+      regole del privato.
+    """
+    militari, altre, ultimo = 0, 0, date.min
+    for r in radice.iter("RigaContributiGestionePubblica"):
+        fondo = _testo(r, "GestioneOFondo").lower()
+        if fondo and not re.search(r"stato|ctps", fondo.replace(".", "")) and not _riga_militare(r):
+            return False
+        try:
+            durata = _servizio_pubblico(r, "Diritto") or 0
+            ultimo = max(ultimo, datetime.strptime(_testo(r, "Al"), "%d/%m/%Y").date())
+        except ValueError:
+            continue  # l'errore preciso lo segnala la lettura delle righe
+        if _riga_militare(r):
+            militari += durata
+        elif _maggiorazioni(r):
+            altre += durata
+    lavoro_privato = [r.al for r in private if r.fondo in GESTIONI_CALCOLATE and r.settimane_diritto > 0]
+    return militari > altre and (not lavoro_privato or max(lavoro_privato) <= ultimo)
+
+
+def _aumento(r: ET.Element) -> Fraction:
+    """Aumento utile al diritto scritto alla fine della descrizione: "(1/5)", "(misura 3,5%, diritto 1/3)".
+
+    Con due maggiorazioni sullo stesso periodo si usa la più alta, senza sommarle.
+    """
+    trovati = [re.search(r"\((?:[^()]*diritto )?(\d)/(\d)\)$", m) for m in _maggiorazioni(r)]
+    return max((Fraction(int(t[1]), int(t[2])) for t in trovati if t and t[2] != "0"), default=Fraction(0))
+
+
+def _cassa_pubblica(r: ET.Element, comparto: bool = False) -> str:
+    fondo = " ".join(_testo(r, "GestioneOFondo").lower().split())
+    if _riga_militare(r):
+        if not comparto:
+            raise ValueError("Militari e polizia hanno regole proprie, diverse dal personale civile. "
+                             f"Scegliere il tipo di simulazione: {TIPI_SIMULAZIONE['sicurezza']}.")
+        if not any(cassa in fondo for cassa in ALTRE_CASSE):
+            return "CTPS"  # il nome del corpo può stare al posto della cassa
     if not fondo:
         return ""
     # Accetta anche le sigle puntate, ad esempio C.P.D.E.L.
@@ -395,8 +462,8 @@ def _euro_pubblici(testo: str) -> float | None:
     return valore
 
 
-def _righe_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
-    elementi = [(r, _cassa_pubblica(r)) for r in radice.iter("RigaContributiGestionePubblica")]
+def _righe_pubblici(radice: ET.Element, note: list[str], comparto: bool = False) -> list[RigaEstratto]:
+    elementi = [(r, _cassa_pubblica(r, comparto)) for r in radice.iter("RigaContributiGestionePubblica")]
     if not elementi:
         return []
     casse = {c for _, c in elementi if c}
@@ -405,6 +472,8 @@ def _righe_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
     if len(casse) > 1:
         raise ValueError("Più casse pubbliche nello stesso estratto. Nessun importo.")
     cassa = casse.pop()
+    if comparto and cassa != "CTPS":
+        raise ValueError(f"Militari, polizia e vigili del fuoco sono iscritti alla Cassa Stato: l'estratto riguarda {cassa}.")
     if any(not c for _, c in elementi):
         note.append(f"GestioneOFondo assente in alcune righe. Attribuzione a {cassa} da verificare.")
     righe = []
@@ -430,7 +499,12 @@ def _righe_pubblici(radice: ET.Element, note: list[str]) -> list[RigaEstratto]:
             settimane_diritto=diritto,
             settimane_calcolo=_servizio_pubblico(r, "Misura"),
             retribuzione=_euro_pubblici(imponibile),
+            aumento=_aumento(r),
+            senza_aumento=not _maggiorazioni(r)
+            and not _testo(r, "TipoDiContribuzione").lower().startswith(SERVIZI_SENZA_AUMENTO),
         ))
+        if comparto and _maggiorazioni(r) and not _aumento(r):
+            note.append(f"Maggiorazione del {dal.year} senza una misura leggibile: aumento non contato. Verificarla.")
     return righe
 
 
@@ -579,13 +653,16 @@ def _retribuzioni_annue(misura: list[RigaEstratto], gestione: str) -> list[dict]
     ]
 
 
-def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
+def caso_da_estratto(percorso: str | Path, tipo: str | None = None) -> tuple[dict, list[str]]:
     """Legge l'estratto XML. Restituisce (dati del caso, note per l'operatore).
 
+    tipo: "privato", "pubblico" o "sicurezza" (vedi TIPI_SIMULAZIONE). Senza, si riconosce dall'estratto.
     I dati hanno la stessa forma del file TOML: {"assistito": {...}, "retribuzioni": [...]}.
     """
     # Un file rovinato o incompleto deve dare un messaggio chiaro, non un errore di Python.
     note: list[str] = []
+    if tipo is not None and tipo not in TIPI_SIMULAZIONE:
+        raise ValueError(f"Tipo di simulazione non riconosciuto: scegliere fra {', '.join(TIPI_SIMULAZIONE)}.")
     try:
         radice = ET.parse(percorso).getroot()
         anagrafiche = radice.findall("DatiAnagrafici")
@@ -604,8 +681,12 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
             raise ValueError("DataEmissioneEstratto non valida. Controllare la data di emissione.") from errore
         senza_data = _togli_righe_senza_data(radice)
         generali = leggi_righe(radice)
-        privato = any(r.fondo in GESTIONI_CALCOLATE for r in generali)
-        pubblici = _elenco_pubblici(radice, note) if privato else _righe_pubblici(radice, note)
+        comparto = tipo == "sicurezza" or (tipo is None and _e_comparto_sicurezza(radice, generali))
+        scelta_pubblica = comparto or tipo == "pubblico"
+        privato = tipo == "privato" or (not scelta_pubblica and any(r.fondo in GESTIONI_CALCOLATE for r in generali))
+        pubblici = _elenco_pubblici(radice, note) if privato else _righe_pubblici(radice, note, comparto)
+        if scelta_pubblica and not pubblici:
+            raise ValueError("Nell'estratto non ci sono contributi da dipendente pubblico. Scegliere un altro tipo di simulazione.")
         gs, retribuzioni_gs, incompleti_gs = _righe_gestione_separata(radice, note)
         righe = generali + gs + pubblici
     except ET.ParseError as errore:
@@ -621,10 +702,13 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     # lavoro dipendente resta elencato tra le altre gestioni.
     settimane_fondo: dict[str, float] = defaultdict(float)
     for r in righe:
-        if r.fondo in GESTIONI_CALCOLATE:
+        if r.fondo in GESTIONI_CALCOLATE and not scelta_pubblica:
             settimane_fondo[r.fondo] += r.settimane_diritto
-    if not settimane_fondo and pubblici:
-        if len(righe) != len(pubblici) or radice.find(".//RigaParasubordinati") is not None:
+    if not settimane_fondo and pubblici and tipo != "privato":
+        # Se la scelta è chiara le altre gestioni si elencano a parte, senza contarle.
+        if scelta_pubblica:
+            pass
+        elif len(righe) != len(pubblici) or radice.find(".//RigaParasubordinati") is not None:
             raise ValueError("Più gestioni insieme alla cassa pubblica. Verificare i periodi separatamente. Nessun importo.")
         if not any(r.settimane_diritto for r in pubblici):
             raise ValueError("Nessun servizio pubblico utile al diritto indicato.")
@@ -692,7 +776,13 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
     if pubblica or assistito["primo_contributo"].year < 1996:
         for anno in ((1992, 1994, 1995, 2011) if pubblica else (1992, 1995, 2011)):
             assistito[f"settimane_al_{anno}"] = converti(sum(s for a, s in diritto.items() if a <= anno))
-    if pubblica:
+    if comparto:
+        assistito["comparto_sicurezza"] = True
+        note.append(("Militare o poliziotto riconosciuto dall'estratto: confermare. " if tipo is None else "")
+                    + "Controllare il limite di età del grado.")
+        if emissione and any(r.al > emissione for r in pubblici):
+            raise ValueError("Il servizio pubblico termina dopo la data di emissione dell'estratto.")
+    elif pubblica:
         # La base dell'ultimo giorno non si ricava dall'imponibile dell'anno.
         ultima = _euro_pubblici(_testo(radice, ".//GestionePubblica/UltimaRetribuzioneAnnua"))
         assistito["ultima_retribuzione_annua"] = ultima or None
@@ -702,7 +792,7 @@ def caso_da_estratto(percorso: str | Path) -> tuple[dict, list[str]]:
         note.append("Le voci accessorie non sono determinate dall'importazione. Verificarle prima del calcolo, "
                     "senza aggiungere importi già compresi nell'imponibile.")
         if principale == "CTPS":
-            note.append("CTPS: confermare che si tratti di personale civile. Militari e polizia sono esclusi.")
+            note.append("CTPS: confermare che si tratti di personale civile. Per militari e polizia cambiare il tipo di simulazione.")
         if emissione and any(r.al > emissione for r in pubblici):
             raise ValueError("Il servizio pubblico termina dopo la data di emissione dell'estratto.")
         if incompleti:
@@ -816,6 +906,9 @@ def _contributi_per_anno(righe: list[RigaEstratto], pubblica: bool = False) -> l
     for r in righe:
         tipo = "figurative" if r.tipo_figurativa else "effettive"
         somme[(r.dal.year, r.fondo)][tipo] += r.settimane_diritto
+        if r.fondo == "CTPS":
+            somme[(r.dal.year, r.fondo)]["aumento"] += r.settimane_diritto * r.aumento
+            somme[(r.dal.year, r.fondo)]["servizio_senza_aumento"] += r.settimane_diritto * r.senza_aumento
     risultato = []
     for (anno, fondo), s in sorted(somme.items()):
         effettive = min(s["effettive"], SETTIMANE_ANNO)
@@ -823,7 +916,8 @@ def _contributi_per_anno(righe: list[RigaEstratto], pubblica: bool = False) -> l
         if effettive + figurative > 0:
             converti = float if pubblica else _arrotonda
             risultato.append({"anno": anno, "gestione": fondo,
-                              "effettive": converti(effettive), "figurative": converti(figurative)})
+                              "effettive": converti(effettive), "figurative": converti(figurative)}
+                             | {k: converti(s[k]) for k in ("aumento", "servizio_senza_aumento") if s[k] > 0})
     return risultato
 
 

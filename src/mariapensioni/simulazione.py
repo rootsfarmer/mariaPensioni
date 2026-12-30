@@ -13,6 +13,7 @@ from .errori import ErroreConDettagli
 from .diritto import EsitoPrestazione, verifica_prestazione
 from .modelli import Caso, Ipotesi
 from .normativa import Normativa
+from .sicurezza import esiti_sicurezza
 from .verifiche import Verifica, elenca_verifiche, nota_superata_da_vecchiaia
 
 ORDINE_PRESTAZIONI = ("vecchiaia", "anticipata", "anticipata_contributiva", "vecchiaia_contributiva")
@@ -120,13 +121,14 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
             "il programma lo calcola da sé per il confronto."
         )
     pubblica = normativa.tipo_gestione(caso.gestione) == "pubblici"
-    if pubblica:
+    if pubblica and not caso.comparto_sicurezza:
         for testo in AVVISI_PUBBLICI + (AVVISI_LEGGE_213 if normativa.vale_legge_213(caso.gestione) else AVVISI_STATO):
             avvisi.aggiungi(testo)
     for nota in caso.note_importazione:
         avvisi.aggiungi(nota)
     if (
-        caso.settimane_figurative_malattia == 0
+        not caso.comparto_sicurezza
+        and caso.settimane_figurative_malattia == 0
         and caso.settimane_figurative_disoccupazione == 0
         and caso.settimane_figurative_altra_disoccupazione == 0
     ):
@@ -190,7 +192,8 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
         verifiche=verifiche,
         avvisi=avvisi.come_lista(),
         aggiornamenti_tabelle=normativa.aggiornamenti
-        | ({"casse pubbliche (tabelle 965/1965, 16/1986 e 1092/1973, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
+        | ({"militari, polizia e vigili del fuoco": normativa.aggiornato_sicurezza} if caso.comparto_sicurezza else
+           {"casse pubbliche (tabelle 965/1965, 16/1986 e 1092/1973, finestre)": normativa.aggiornato_pubblici} if pubblica else {}),
         eta_alla_elaborazione_mesi=eta_in_mesi(caso.data_nascita, ipotesi.data_elaborazione),
         esiti_computo=esiti_computo,
         anni_fpld_da_verificare=sorted(senza_dati | incoerenti),
@@ -201,6 +204,8 @@ def simula(caso: Caso, ipotesi: Ipotesi | None = None, normativa: Normativa | No
 def _esiti(caso: Caso, normativa: Normativa, ipotesi: Ipotesi, avvisi: Avvisi,
            problema_gs: str) -> list[EsitoPrestazione]:
     """Verifica di tutte le prestazioni, nell'ordine del resoconto."""
+    if caso.comparto_sicurezza:
+        return esiti_sicurezza(caso, normativa, ipotesi, avvisi)
     if caso.periodi and any(
         (r.gestione or caso.gestione) == caso.gestione and r.aliquota is not None
         and (type(r.aliquota) not in (int, float) or not 0 < r.aliquota <= 100)

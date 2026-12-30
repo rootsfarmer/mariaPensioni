@@ -56,6 +56,8 @@ def motivo_senza_importo(r: Risultato, e) -> str:
 
 
 def gruppo_principale(r: Risultato) -> str:
+    if r.caso.comparto_sicurezza:
+        return "Militari e polizia"
     return "Computo GS" if r.caso.computo_gs else r.caso.gestione
 
 
@@ -89,7 +91,9 @@ def alternative(r):
                 redditi_noti=r.ipotesi.redditi is not None,
                 da_verificare=bool(r.anni_fpld_da_verificare and not computo),
                 # Come nel cumulo: la spiegazione dell'integrazione sta accanto all'importo.
-                avvisi=tuple(n for n in e.note if "integrazione" in n and "minimo" in n)))
+                # Per militari e polizia tutte le note riguardano la data.
+                avvisi=tuple(n for n in e.note if ("integrazione" in n and "minimo" in n)
+                             or (r.caso.comparto_sicurezza and not n.startswith("Importo non calcolato")))))
     return sorted(voci, key=lambda a: a.decorrenza)
 
 

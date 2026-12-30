@@ -1,0 +1,94 @@
+# Militari, forze di polizia e vigili del fuoco operativi (letto da normativa.py, usato da sicurezza.py).
+#
+# Stesso formato di requisiti.toml. Regole: D.Lgs. 165/1997; art. 12 D.L. 78/2010 (finestre).
+# Requisiti 2027-2028: scheda INPS "Requisiti pensionistici per il personale comparto difesa, sicurezza e
+# soccorso pubblico" e circolare del Ministero della Difesa M_D AB05933 dell'11/05/2026.
+#
+# Non inserita: pensione a 54 anni con l'80% raggiunto entro il 31/12/2011. Chi aveva quell'anzianità nel 2011,
+# continuando il servizio ha superato da anni i 41 anni di contributi.
+#
+# Da aggiornare: decreto biennale sulla speranza di vita; DPCM dell'art. 1, c. 181, L. 199/2025.
+
+aggiornato = 2026-12-30
+
+# Aumenti del servizio (un quinto, imbarco, ecc.): al massimo cinque anni in tutto (art. 5 D.Lgs. 165/1997).
+aumento_massimo = "5a"
+
+# Art. 1, c. 180, L. 199/2025: un mese in più dal 2028, un altro dal 2029, un altro dal 2030. Le tabelle INPS e
+# Difesa del 2028 non lo comprendono, in attesa del DPCM: il programma lo segnala e non sposta le date.
+incremento_in_attesa_dal = 2028-01-01
+
+[prestazioni.comparto_anzianita]
+nome = "Anzianità con soli contributi"
+norma = "art. 6, c. 2, D.Lgs. 165/1997; art. 12 D.L. 78/2010; art. 18, c. 22-ter, D.L. 98/2011"
+finestra_mesi = 15
+contributi_considerati = "totali"
+note = ["Finestra di 15 mesi dopo il requisito."]
+
+[[prestazioni.comparto_anzianita.periodi]]
+dal = 2019-01-01
+contributi = "41a"
+fonte = "D.Lgs. 165/1997 con gli adeguamenti in vigore dal 2019 al 2026"
+
+[[prestazioni.comparto_anzianita.periodi]]
+dal = 2027-01-01
+contributi = "41a1m"
+fonte = "adeguamento alla speranza di vita 2027 (scheda INPS sul comparto)"
+
+[[prestazioni.comparto_anzianita.periodi]]
+dal = 2028-01-01
+contributi = "41a3m"
+fonte = "adeguamento alla speranza di vita 2028 (scheda INPS sul comparto)"
+
+
+[prestazioni.comparto_eta]
+nome = "Anzianità con età e 35 anni"
+norma = "art. 6 D.Lgs. 165/1997; art. 12 D.L. 78/2010"
+finestra_mesi = 12
+contributi_considerati = "totali"
+note = ["Finestra di 12 mesi dopo i requisiti."]
+
+[[prestazioni.comparto_eta.periodi]]
+dal = 2019-01-01
+eta = "58a"
+contributi = "35a"
+fonte = "D.Lgs. 165/1997 con gli adeguamenti in vigore dal 2019 al 2026"
+
+[[prestazioni.comparto_eta.periodi]]
+dal = 2027-01-01
+eta = "58a1m"
+contributi = "35a"
+fonte = "adeguamento alla speranza di vita 2027 (scheda INPS sul comparto)"
+
+[[prestazioni.comparto_eta.periodi]]
+dal = 2028-01-01
+eta = "58a3m"
+contributi = "35a"
+fonte = "adeguamento alla speranza di vita 2028 (scheda INPS sul comparto)"
+
+
+# Limite di età: queste righe valgono per chi al limite NON ha ancora una delle due anzianità.
+# Le età sono scritte per il limite di 60 anni; per i gradi con un limite più alto il programma aggiunge la differenza.
+[prestazioni.comparto_limite_eta]
+nome = "Limite di età"
+norma = "art. 2 D.Lgs. 165/1997; art. 12 D.L. 78/2010"
+finestra_mesi = 12
+contributi_considerati = "totali"
+
+[[prestazioni.comparto_limite_eta.periodi]]
+dal = 2019-01-01
+eta = "61a"
+contributi = "20a"
+fonte = "limite di età più 12 mesi di speranza di vita (circolare Dipartimento amministrazione penitenziaria)"
+
+[[prestazioni.comparto_limite_eta.periodi]]
+dal = 2027-01-01
+eta = "61a1m"
+contributi = "20a"
+fonte = "limite di età più 13 mesi (circolare Difesa dell'11/05/2026)"
+
+[[prestazioni.comparto_limite_eta.periodi]]
+dal = 2028-01-01
+eta = "61a3m"
+contributi = "20a"
+fonte = "limite di età più 15 mesi (circolare Difesa dell'11/05/2026)"

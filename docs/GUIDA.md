@@ -8,6 +8,8 @@
 
 1. Fare doppio clic su `avvia_mariapensioni.bat`: si apre la finestra.
 2. Trascinare nella finestra l'estratto conto INPS in formato XML. Nessun dato viene inviato in rete.
+   Il tipo di simulazione (privati e autonomi, dipendenti pubblici, militari e polizia) è riconosciuto dall'estratto:
+   si può sceglierlo prima di aprire il file o cambiarlo dopo, a sinistra. Per militari e polizia ci sono solo le date.
 3. Nome e data di nascita restano nascosti, sullo schermo e nel PDF, finché non si toglie la spunta a
    «Nascondi nome e nascita».
 4. **Pensioni possibili** mostra tutte le opzioni in ordine di decorrenza, con età, importo lordo e netto stimato.

@@ -37,7 +37,9 @@ Programma libero e gratuito per la **verifica del diritto a pensione** e la **si
   precede la riforma del 1995. Per gli autonomi con almeno 15 anni al 1992 si usano le
   ultime 780 settimane (art. 1, commi 17 e 18, L. 335/1995, stessa circolare, § 10.2).
 - Dipendenti civili dello Stato (CTPS, scuola e ministeri; bozza, vedi `esempi/stato.toml`): quote A e B con il
-  DPR 1092/1973, ancora da confrontare con un atto INPS di un dipendente civile. Militari e polizia non sono compresi.
+  DPR 1092/1973, ancora da confrontare con un atto INPS di un dipendente civile.
+- Militari, forze di polizia e vigili del fuoco operativi: per ora **solo le date** (anzianità con soli contributi, con età
+  e 35 anni, limite di età), non l'importo. Vedi `esempi/polizia.toml` e la sezione [dedicata](#militari-polizia-e-vigili-del-fuoco).
 - Casse pubbliche CPDEL, CPS, CPI e CPUG (bozza, vedi `esempi/enti_locali.toml`): quote A e B con le tabelle
   L. 965/1965 e L. 16/1986, riduzione della L. 213/2023 per le anticipate, finestre per anno; molti punti da verificare.
   Con meno di 15 anni al 31/12/1992 la media della quota B usa gli anni dal 1993 ed esclude le retribuzioni
@@ -397,8 +399,28 @@ Se mancano dati, usare `importa` e completare il TOML seguendo le note iniziali 
 L'imponibile di più anni non viene diviso in stipendi presunti. Per la quota A verificare
 la base annua dell'ultimo giorno di servizio e le voci accessorie. Se mancano gli imponibili
 necessari il programma lascia l'importo vuoto e segnala le soglie che non può verificare.
-Per CTPS controllare che il personale sia civile. Militari, polizia e casi con più casse
-pubbliche o cassa sconosciuta richiedono una verifica separata.
+I casi con più casse pubbliche o cassa sconosciuta richiedono una verifica separata.
+
+### Tipo di simulazione
+
+Le regole cambiano fra privati e autonomi, dipendenti pubblici, militari e polizia. Il programma riconosce il tipo
+dall'estratto XML; si può anche sceglierlo, nella finestra (pagina iniziale o colonna di sinistra) o nel terminale:
+
+```
+mariapensioni calcola estratto.xml --tipo privato      # oppure pubblico, sicurezza
+```
+
+La scelta serve soprattutto a chi ha contributi sia pubblici sia privati: indica quale gestione liquida la pensione.
+Le altre gestioni sono elencate a parte. Per un'IA il parametro è `tipo`.
+
+### Militari, polizia e vigili del fuoco
+
+Il programma calcola le date con i requisiti del D.Lgs. 165/1997 (tabella `dati/sicurezza.toml`, con le fonti) e somma
+gli aumenti di servizio (un quinto, imbarco e simili) registrati nell'estratto, fino a cinque anni. Se in alcuni anni
+l'aumento non è registrato, una nota riporta la data che si avrebbe se spettasse anche per quegli anni.
+Il riconoscimento usa le maggiorazioni di servizio: va sempre confermato, insieme al limite di età del grado.
+La polizia locale è iscritta alla cassa degli enti locali e segue le regole ordinarie.
+Non sono compresi importi, ausiliaria, pensione privilegiata, inidoneità e TFS.
 
 ## Come è fatto
 

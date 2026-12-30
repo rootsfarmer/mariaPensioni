@@ -36,6 +36,9 @@ class ContributiAnno:
     gestione: str  # FPLD, COM, ART, EXT...
     effettive: float = 0  # lavoro
     figurative: float = 0  # disoccupazione, malattia, maternità...
+    # Solo Stato (CTPS), per militari e polizia: vedi sicurezza.py.
+    aumento: float = 0  # settimane in più per il servizio operativo (un quinto, imbarco...), registrate nell'estratto
+    servizio_senza_aumento: float = 0  # settimane di servizio senza alcuna maggiorazione registrata
 
 
 TIPI_PERIODO = {"lavoro", "disoccupazione", "malattia", "altra_figurativa"}
@@ -101,6 +104,9 @@ class Caso:
     settimane_al_1994: float | None = None  # settimane al 31/12/1994 -> aliquota della quota B
     ultima_retribuzione_annua: float | None = None  # base della quota A (retribuzione annua contributiva)
     sanitario: bool = False  # riduzione della L. 213/2023 che cala di 1/36 per ogni mese di posticipo
+    # Militari, forze di polizia e vigili del fuoco operativi (gestione CTPS): requisiti propri, vedi sicurezza.py.
+    comparto_sicurezza: bool = False
+    limite_eta: int = 60  # età massima per restare in servizio: più alta per alcuni gradi
     mesi_posticipo_sanitario: int = 0  # mesi di posticipo della pensione rispetto alla prima decorrenza utile
     # Dati che, se assenti (None), generano una domanda nelle verifiche.
     numero_figli: int | None = None
@@ -155,7 +161,11 @@ class Caso:
             raise ValueError("mesi_posticipo_sanitario non può essere negativo.")
         if self.settimane_figurative > self.settimane_totali:
             raise ValueError("Le settimane figurative superano le settimane totali.")
-        for nome in ("pensione_diretta", "ricongiunzione_accettata"):
+        if self.comparto_sicurezza and self.gestione != "CTPS":
+            raise ValueError("comparto_sicurezza vale solo per la gestione CTPS.")
+        if not 50 <= self.limite_eta <= 70:
+            raise ValueError("limite_eta deve essere fra 50 e 70 anni.")
+        for nome in ("pensione_diretta", "ricongiunzione_accettata", "comparto_sicurezza"):
             if not isinstance(getattr(self, nome), bool):
                 raise ValueError(f"{nome} deve essere true o false.")
         if self.data_domanda_ricongiunzione is not None and type(self.data_domanda_ricongiunzione) is not date:

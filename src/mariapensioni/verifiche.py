@@ -143,7 +143,7 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
         ))
 
     # --- sistema di calcolo -----------------------------------------------------------
-    if not caso.contributivo_puro:
+    if not caso.contributivo_puro and not caso.comparto_sicurezza:
         v.append(Verifica(
             "Convenienza del sistema di calcolo",
             "Contributi anteriori al 1996: valutare l'opzione per il calcolo contributivo (meno di 18 "
@@ -162,6 +162,13 @@ def elenca_verifiche(caso: Caso, esiti: list[EsitoPrestazione]) -> list[Verifica
             "Chiedere se ci sono contributi in altre gestioni o casse (Gestione Separata, artigiani, "
             "commercianti, dipendenti pubblici, casse professionali) o all'estero.",
             domanda=True,
+        ))
+    elif caso.altre_gestioni and caso.comparto_sicurezza:
+        v.append(Verifica(
+            "Ricongiunzione",
+            f"Contributi anche in: {', '.join(caso.altre_gestioni)}. Non sono contati nelle date. Se non sono già "
+            "ricongiunti, valutare la ricongiunzione nella Cassa Stato: può anticipare la pensione, ma è a pagamento.",
+            norma="art. 2 L. 29/1979",
         ))
     elif caso.altre_gestioni:
         gestioni = ", ".join(caso.altre_gestioni)

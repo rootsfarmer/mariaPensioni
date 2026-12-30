@@ -162,6 +162,15 @@ class Normativa:
         }
         self._tabelle_lineari = {nome for nome, t in pub["tabelle"].items() if t.get("lineare")}
         self._finestre_anticipata = {int(k): int(v) for k, v in pub["finestre_anticipata"]["mesi"].items()}
+
+        # Militari, polizia e vigili del fuoco: stesso formato delle altre prestazioni.
+        sic = leggi("sicurezza.toml")
+        self.prestazioni_sicurezza: dict[str, Prestazione] = {
+            codice: self._leggi_prestazione(codice, dati) for codice, dati in sic["prestazioni"].items()
+        }
+        self.aumento_massimo_sicurezza = Durata.da_testo(sic["aumento_massimo"])
+        self.incremento_sicurezza_in_attesa: date = sic["incremento_in_attesa_dal"]
+        self.aggiornato_sicurezza: date = sic["aggiornato"]
         self.aggiornato_pubblici: date = pub["aggiornato"]  # non in "aggiornamenti": compare solo per le casse pubbliche
 
         self.aggiornamenti = {

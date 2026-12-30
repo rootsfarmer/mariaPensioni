@@ -1,0 +1,234 @@
+# Caso di esempio, con dati INVENTATI: agente di polizia in servizio dal 1991.
+# Per militari, polizia e vigili del fuoco operativi il programma calcola solo le date, non l'importo.
+# Uso: mariapensioni calcola esempi/polizia.toml
+
+[assistito]
+nome = "Esempio agente di polizia"
+sesso = "M"
+data_nascita = 1970-05-20
+gestione = "CTPS"
+comparto_sicurezza = true   # requisiti del D.Lgs. 165/1997
+limite_eta = 60             # limite di età del grado: più alto per alcuni dirigenti
+data_riferimento = 2025-12-31
+primo_contributo = 1991-01-01
+settimane_totali = 1820     # 35 anni di servizio, SENZA gli aumenti
+settimane_al_1992 = 104
+settimane_al_1994 = 208
+settimane_al_1995 = 260
+settimane_al_2011 = 1092
+settimane_annue_future = 52
+servizio_militare = true
+altre_gestioni = []
+
+# aumento: settimane in più per il servizio operativo (un quinto di 52 = 10,4), se registrate nell'estratto.
+# servizio_senza_aumento: settimane in cui l'aumento non è registrato (qui dal 2011).
+
+[[contributi]]
+anno = 1991
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1992
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1993
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1994
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1995
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1996
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1997
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1998
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 1999
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2000
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2001
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2002
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2003
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2004
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2005
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2006
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2007
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2008
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2009
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2010
+gestione = "CTPS"
+effettive = 52
+aumento = 10.4
+
+[[contributi]]
+anno = 2011
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2012
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2013
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2014
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2015
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2016
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2017
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2018
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2019
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2020
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2021
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2022
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2023
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2024
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52
+
+[[contributi]]
+anno = 2025
+gestione = "CTPS"
+effettive = 52
+servizio_senza_aumento = 52

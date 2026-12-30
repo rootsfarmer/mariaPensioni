@@ -20,6 +20,8 @@ _CAMPI_CASO = {
     # casse pubbliche (CPDEL, CPS, CPI, CPUG)
     "settimane_al_1994", "ultima_retribuzione_annua", "sanitario", "mesi_posticipo_sanitario",
     "settimane_annue_future", "data_cessazione",
+    # militari, polizia e vigili del fuoco (CTPS)
+    "comparto_sicurezza", "limite_eta",
     # Gestione Separata e computo (versione 0.3)
     "aliquota_futura", "settimane_gestione_separata", "computo_gs",
     # Cumulo, totalizzazione e ricongiunzione (versione 0.5)
@@ -32,7 +34,7 @@ CAMPI_INCOMPLETI = {"GS": "anni_incompleti_gs", "ART": "anni_incompleti_autonomi
 
 _CAMPI_PERIODO = {"gestione", "dal", "al", "tipo"}
 _CAMPI_RETRIBUZIONE = {"anno", "gestione", "imponibile", "settimane", "aliquota"}
-_CAMPI_CONTRIBUTO = {"anno", "gestione", "effettive", "figurative"}
+_CAMPI_CONTRIBUTO = {"anno", "gestione", "effettive", "figurative", "aumento", "servizio_senza_aumento"}
 
 
 def _numero(valore, campo: str) -> float:
@@ -53,11 +55,11 @@ def _controlla_assistito(a: dict) -> None:
         elif campo.startswith("data_") or campo == "primo_contributo":
             if type(valore) is not date:
                 raise ValueError(f"{campo} deve essere una data TOML AAAA-MM-GG senza virgolette.")
-        elif campo in {"numero_figli", "mesi_posticipo_sanitario"}:
+        elif campo in {"numero_figli", "mesi_posticipo_sanitario", "limite_eta"}:
             if type(valore) is not int or valore < 0:
                 raise ValueError(f"{campo} deve essere un intero non negativo.")
         elif campo in {"sanitario", "servizio_militare", "opzione_contributiva", "computo_gs",
-                       "pensione_diretta", "ricongiunzione_accettata"}:
+                       "pensione_diretta", "ricongiunzione_accettata", "comparto_sicurezza"}:
             if not isinstance(valore, bool):
                 raise ValueError(f"{campo} deve essere true o false.")
         elif campo == "date_nascita_figli":
@@ -94,15 +96,20 @@ def _righe(dati: dict, sezione: str, ammessi: set[str]):
         yield i, riga
 
 
-def leggi_caso(percorso: str | Path) -> Caso:
-    """Legge un caso da file TOML oppure direttamente dall'estratto conto INPS in XML."""
+def leggi_caso(percorso: str | Path, tipo: str | None = None) -> Caso:
+    """Legge un caso da file TOML oppure direttamente dall'estratto conto INPS in XML.
+
+    tipo: "privato", "pubblico" o "sicurezza", solo per gli XML. Senza, si riconosce dall'estratto.
+    """
     if Path(percorso).suffix.lower() == ".xml":
         from .import_estratto import caso_da_estratto
 
-        dati, note = caso_da_estratto(percorso)
+        dati, note = caso_da_estratto(percorso, tipo)
         caso = caso_da_dizionario(dati)
         caso.note_importazione = note
         return caso
+    if tipo is not None:
+        raise ValueError("Il tipo di simulazione si sceglie solo con un estratto XML: nel TOML è già scritto.")
     # "utf-8-sig" accetta anche i file salvati "UTF-8 con BOM" (Blocco note, PowerShell).
     testo = Path(percorso).read_text(encoding="utf-8-sig")
     return caso_da_dizionario(tomllib.loads(testo))
@@ -151,8 +158,8 @@ def caso_da_dizionario(dati: dict) -> Caso:
         ContributiAnno(
             anno=c["anno"],
             gestione=c.get("gestione", "FPLD"),
-            effettive=_numero(c.get("effettive", 0), f"[[contributi]] riga {i}, effettive"),
-            figurative=_numero(c.get("figurative", 0), f"[[contributi]] riga {i}, figurative"),
+            **{campo: _numero(c.get(campo, 0), f"[[contributi]] riga {i}, {campo}")
+               for campo in ("effettive", "figurative", "aumento", "servizio_senza_aumento")},
         )
         for i, c in _righe(dati, "contributi", _CAMPI_CONTRIBUTO)
     ]
